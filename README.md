@@ -4,11 +4,6 @@
 <h1 align="center">Tesser</h1>
 <p align="center"><strong>在 Windows 上，用独立窗口控制每一台 Mac。</strong></p>
 <p align="center">
-  <strong><a href="https://github.com/LeroChen/Tesser/releases/download/v0.0.1/Tesser-Setup-0.0.1-x64.exe">下载 Windows x64 安装程序</a></strong> ·
-  <a href="https://github.com/LeroChen/Tesser/releases/latest">版本说明与 SHA-256</a><br>
-  <sub>0.0.1 未做 Windows 代码签名，安装时可能显示「未知发布者」。</sub>
-</p>
-<p align="center">
   <a href="https://github.com/LeroChen/Tesser/actions/workflows/windows.yml"><img alt="Windows 构建与测试" src="https://github.com/LeroChen/Tesser/actions/workflows/windows.yml/badge.svg?branch=main"></a>
   <a href="CHANGELOG.md"><img alt="版本" src="https://img.shields.io/badge/version-0.0.1-2563eb"></a>
   <a href="go.mod"><img alt="Go 1.27" src="https://img.shields.io/badge/Go-1.27-087990?logo=go&amp;logoColor=white"></a>

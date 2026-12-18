@@ -2,8 +2,6 @@
 
 ## 代码与测试来源
 
-Tesser 早期版本派生自 [MyVNC 0.5.0](https://github.com/si-mods/MyVNC/tree/932d4b206a80a1548c5b8d7e7bcbade90c39199d)。本仓库保留了部分媒体协议、解码、键盘、地址解析和视口测试，以及已知答案向量、纯色流和光标测试样本。当前应用构建不导入 MyVNC。原有文件的授权和署名继续适用，见 [GPL 2.0 全文](LICENSE) 和各文件的 SPDX 标记。
-
 Portions derived from TigerVNC, Copyright (C) 1999-2025 TigerVNC Team and many others, and from TightVNC/RealVNC code it contains. The project retains regression tests and data from MyVNC. Tesser changes include the Windows client, session management, clipboard and media integration.
 
 | 来源 | 用途和许可 |

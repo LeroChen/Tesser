@@ -4,11 +4,6 @@
 <h1 align="center">Tesser</h1>
 <p align="center"><strong>One Windows desktop. A window for each Mac.</strong></p>
 <p align="center">
-  <strong><a href="https://github.com/LeroChen/Tesser/releases/download/v0.0.1/Tesser-Setup-0.0.1-x64.exe">Download for Windows x64</a></strong> ·
-  <a href="https://github.com/LeroChen/Tesser/releases/latest">Release notes and SHA-256</a><br>
-  <sub>Version 0.0.1 is unsigned on Windows. You may see an unknown publisher warning.</sub>
-</p>
-<p align="center">
   <a href="https://github.com/LeroChen/Tesser/actions/workflows/windows.yml"><img alt="Windows build and tests" src="https://github.com/LeroChen/Tesser/actions/workflows/windows.yml/badge.svg?branch=main"></a>
   <a href="CHANGELOG.md"><img alt="Version" src="https://img.shields.io/badge/version-0.0.1-2563eb"></a>
   <a href="go.mod"><img alt="Go 1.27" src="https://img.shields.io/badge/Go-1.27-087990?logo=go&amp;logoColor=white"></a>
