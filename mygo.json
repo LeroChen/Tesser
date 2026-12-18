@@ -4,5 +4,13 @@
   "publisher": "Tesser",
   "version": "0.0.1",
   "icon": "tesser.png",
-  "out": "build"
+  "out": "build",
+  "i18n": { "source": "zh-Hans", "dir": "locales" },
+  "windows": { "installerInclude": "scripts/windows/installer.nsh" },
+  "updates": {
+    "github": "LeroChen/Tesser",
+    "publicKey": "chFSkSdUeyi9mmTAj+N+IjUxMZY2xePlBXQMHiqGEXc=",
+    "tagPrefix": "v",
+    "deltas": 0
+  }
 }

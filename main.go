@@ -7,8 +7,10 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/LeroChen/Tesser/internal/eldaudio"
 	"github.com/LeroChen/Tesser/internal/settings"
 	"github.com/LeroChen/Tesser/internal/win32"
+	_ "github.com/LeroChen/Tesser/locales"
 	"github.com/LeroChen/Tesser/viewer/keymap"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -73,6 +75,13 @@ func (d *desk) windowOptions() mygo.WindowOptions {
 }
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--install-audio" {
+		if err := eldaudio.InstallRuntime(); err != nil {
+			slog.Error("Could not install optional audio runtime", "error", err)
+			os.Exit(1)
+		}
+		return
+	}
 	root, err := os.UserConfigDir()
 	if err != nil {
 		slog.Error("Tesser startup failed", "error", err)
