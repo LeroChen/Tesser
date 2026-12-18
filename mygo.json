@@ -1,0 +1,8 @@
+{
+  "name": "Tesser",
+  "identifier": "local.tesser.mac",
+  "publisher": "Tesser",
+  "version": "0.0.1",
+  "icon": "tesser.png",
+  "out": "build"
+}

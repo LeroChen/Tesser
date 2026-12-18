@@ -1,0 +1,27 @@
+name: 缺陷报告
+description: 提供可重复的问题和运行环境
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: 请先查看 SECURITY.md。不要提交密码、主机名、IP、真实文件路径、剪贴板内容或未脱敏的截图。
+  - type: textarea
+    id: environment
+    attributes:
+      label: 运行环境
+      description: Tesser 版本或提交、Windows 和 macOS 版本、显卡、缩放比例、显示模式、网络类型
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: 复现步骤
+      description: 从启动开始说明操作顺序、出现频率和是否涉及多窗口。
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: 实际结果和预期结果
+    validations:
+      required: true
