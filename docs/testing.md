@@ -32,15 +32,7 @@ $shots = [IO.Directory]::CreateTempSubdirectory('tesser-docs-')
 $previous = $env:TESSER_SHOT
 try {
     $env:TESSER_SHOT = $shots.FullName + [IO.Path]::DirectorySeparatorChar
-    go test . -run '^(TestLibraryThemes|TestToolbarAcrylic|TestSettingsPanel)
-
-- `internal/mf/testdata/grid444.h265` 是 1920 × 1080 的 8 × 8 合成色块，使用全范围 BT.709 和 HEVC 4:4:4。用带 libx265 的 FFmpeg 运行 `./scripts/generate-grid.ps1` 重新生成。测试根据色块坐标独立计算期望颜色，检查色度、行跨度和裁剪。编码器版本可能影响文件哈希。
-- `red*` 是纯色测试流。`rfb/testdata/` 仅包含压缩的箭头和文本光标像素及透明度。协议回归向量和这些历史样本的出处见[第三方说明](../README.third-party.md)。
-- `go generate .` 根据绘图代码生成应用标记与三种设备图标。生成文件随源码提供，使干净克隆也可以直接编译。
-
-## 发布前的真机检查
-
-在获得设备使用者同意后，用测试账户和无敏感信息的文件检查首次登录、保存与忘记密码、窗口和全屏切换、跨 DPI 拖动、声音、两台 Mac 同时连接、取消传输以及断网重连。单独确认 Finder 只提供文件名时的回退流程。将模拟结果和真机结果分开记录。 -count=1
+    go test . -run '^(TestLibraryThemes|TestToolbarAcrylic|TestSettingsPanel)$' -count=1
     $shots.FullName
 } finally {
     $env:TESSER_SHOT = $previous

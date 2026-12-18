@@ -4,6 +4,11 @@
 <h1 align="center">Tesser</h1>
 <p align="center"><strong>在 Windows 上，用独立窗口控制每一台 Mac。</strong></p>
 <p align="center">
+  <strong><a href="https://github.com/LeroChen/Tesser/releases/download/v0.0.1/Tesser-Setup-0.0.1-x64.exe">下载 Windows x64 安装程序</a></strong> ·
+  <a href="https://github.com/LeroChen/Tesser/releases/latest">版本说明与 SHA-256</a><br>
+  <sub>0.0.1 未做 Windows 代码签名，安装时可能显示「未知发布者」。</sub>
+</p>
+<p align="center">
   <a href="https://github.com/LeroChen/Tesser/actions/workflows/windows.yml"><img alt="Windows 构建与测试" src="https://github.com/LeroChen/Tesser/actions/workflows/windows.yml/badge.svg?branch=main"></a>
   <a href="CHANGELOG.md"><img alt="版本" src="https://img.shields.io/badge/version-0.0.1-2563eb"></a>
   <a href="go.mod"><img alt="Go 1.27" src="https://img.shields.io/badge/Go-1.27-087990?logo=go&amp;logoColor=white"></a>
@@ -32,7 +37,7 @@ Tesser 是一款 Windows x64 客户端，直接连接 macOS 自带的高性能�
 | 保持桌面布局 | 选择「原始分辨率」或固定为 1080p、1440p、4K。拖动窗口时只缩放画面。 |
 | 让 Mac 适应窗口 | 选择「跟随窗口」。松开窗口边框后，Tesser 会请求新的虚拟屏幕尺寸。 |
 | 跨系统复制 | 用熟悉的复制、粘贴快捷键传递纯文本、HTML、PNG、文件和文件夹。也可以把文件直接拖进远程窗口。 |
-| 播放声音、查看性能 | 构建时启用 AAC 音频，在控制栏的「显示」中打开性能信息，查看帧率、解码格式和音频状态。 |
+| 播放声音、查看性能 | 安装时联网获取 AAC 音频组件。在控制栏的「显示」中打开性能信息，查看帧率、解码格式和音频状态。 |
 
 ## 快速开始
 
@@ -42,9 +47,16 @@ Tesser 是一款 Windows x64 客户端，直接连接 macOS 自带的高性能�
 
 打开「系统设置 → 通用 → 共享 → 屏幕共享」，允许用于连接的账户访问。记下 Mac 的主机名或 IP 地址和账户短名称。高性能会话期间，Mac 的实体显示器可能会熄屏。
 
-### 2. 在 Windows 上构建并运行
+### 2. 在 Windows 上安装
 
-**0.0.1 提供源码发行版。** 准备好 [Git](https://git-scm.com/)、[Go](https://go.dev/dl/) 1.27.3 或兼容的更新版本，以及 [PowerShell](https://github.com/PowerShell/PowerShell/releases) 7.4 或更新版本。在 PowerShell 里运行以下命令。
+从[官方发布页](https://github.com/LeroChen/Tesser/releases/latest)下载名称以 `Tesser-Setup-` 开头的 x64 安装程序。在 PowerShell 中用 `Get-FileHash` 计算文件的 SHA-256，与同页的 `SHA256SUMS.txt` 核对。安装完成后从开始菜单打开 Tesser。
+
+安装器从 MSYS2 获取可选音频组件，校验压缩包和 DLL。离线时可取消重试，稍后联网重新运行安装程序补装音频。卸载可用「设置 → 应用 → 已安装的应用」。
+
+<details>
+<summary>开发者从源码构建</summary>
+
+准备好 [Git](https://git-scm.com/)、[Go](https://go.dev/dl/) 1.27.3 或兼容的更新版本，以及 [PowerShell](https://github.com/PowerShell/PowerShell/releases) 7.4 或更新版本。在 PowerShell 里运行以下命令。
 
 ```powershell
 git clone https://github.com/LeroChen/Tesser.git
@@ -54,6 +66,8 @@ Set-Location Tesser
 ```
 
 脚本会验证依赖、运行测试并构建应用。带声音的版本需保留程序旁的音频 DLL 及声明文件。首次从干净源码构建时，可以省略 `-WithAudio` 跳过可选音频库下载。详见[离线准备与测试](docs/testing.md)。
+
+</details>
 
 ### 3. 连接并创建快捷方式
 
@@ -92,7 +106,7 @@ Set-Location Tesser
 
 **能连接普通 VNC 或 Windows 远程桌面吗？** Tesser 仅支持 Mac 高性能屏幕共享。当前最高请求 3840 × 2160，实际帧率受 Mac、网络和 Windows 解码能力影响。
 
-**会自动更新吗？** 从源码直接构建的版本默认关闭在线更新。配置签名发布渠道后，客户端才会检查新版。见[发布说明](docs/release.md)。
+**会自动更新吗？** 安装版默认检查 GitHub 稳定版，验证更新包签名后安装，下次启动生效。可在设置里关闭自动更新或手动检查。初版源码标签没有配置更新渠道。见[发布说明](docs/release.md)。
 
 ## 参与项目
 

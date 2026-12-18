@@ -23,6 +23,8 @@ Portions derived from TigerVNC, Copyright (C) 1999-2025 TigerVNC Team and many o
 | [Go runtime](https://go.dev)、[x/image](https://pkg.go.dev/golang.org/x/image)、[x/net](https://pkg.go.dev/golang.org/x/net)、[x/sys](https://pkg.go.dev/golang.org/x/sys)、[x/text](https://pkg.go.dev/golang.org/x/text) | [BSD-3-Clause](LICENSES/Go-BSD-3-Clause.txt) |
 | [MyGo](https://github.com/egoist/mygo) | [MIT](LICENSES/MyGo-MIT.txt) |
 | [purego](https://github.com/ebitengine/purego) | [Apache-2.0](LICENSES/purego-Apache-2.0.txt) |
+| [klauspost/compress](https://github.com/klauspost/compress) | Zstandard 解压。[许可文本](LICENSES/compress.txt) |
+| [NSIS](https://nsis.sourceforge.io/) | Windows 安装器。[许可和组件声明](LICENSES/NSIS.txt) |
 | [go-text/typesetting](https://github.com/go-text/typesetting) | [Unlicense OR BSD-3-Clause](LICENSES/go-text.txt) |
 
 ## 可选音频组件
@@ -31,6 +33,8 @@ Portions derived from TigerVNC, Copyright (C) 1999-2025 TigerVNC Team and many o
 
 The optional FDK AAC runtime is not part of the source tree. Review its separate redistribution, source availability and patent terms before distributing a package that includes it.
 
-## 分发前核对
+## Windows 安装版
 
-这里记录来源，不授予额外权利。分发二进制前应逐项核对上游文件的具体 GPL 版本、[Apache 2.0 与 GPL 的兼容性](https://www.apache.org/licenses/GPL-compatibility.html)以及可选音频组件的条款。请一并提供对应源码、许可文本和必要声明。持续集成只执行检查与本地构建，不自动发布安装包。
+包含 Apache-2.0 依赖的 Tesser 组合程序按 [GPL 第 3 版](LICENSES/GPL-3.0.txt)分发，保留各源码文件的原始许可与署名。参阅 [Apache 的兼容性说明](https://www.apache.org/licenses/GPL-compatibility.html)。安装目录的 Licenses 文件夹包含许可文本。对应源码在同一 Release 的 `Tesser-<版本>-source.zip` 内。
+
+官方安装包和更新归档不携带 FDK AAC DLL。安装时从上游获取该可选组件，校验通过后保存到应用目录。音频组件适用自己的许可，声明随安装程序提供。

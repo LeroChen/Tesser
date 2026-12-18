@@ -49,6 +49,9 @@ try {
         if ($file -cin 'README.md','README.en.md' -and !$body.Contains("badge/version-$version-")) {
             throw "Check the version badge in $file."
         }
+        if ($file -cin 'README.md','README.en.md' -and !$body.Contains("/releases/download/v$version/Tesser-Setup-$version-x64.exe")) {
+            throw "Check the installer link in $file."
+        }
         $dir = [IO.Path]::GetDirectoryName((Join-Path $root $file))
         foreach ($link in [regex]::Matches($body, '(?:\]\(|(?:srcset|src|href)=")([^\s")#]+)')) {
             $target = $link.Groups[1].Value

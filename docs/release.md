@@ -1,29 +1,30 @@
-# 发布核对表
+# 发布 Windows x64 版本
 
-## 源码
+安装包通过 GitHub Releases 分发。程序使用 MyGo 的 Ed25519 更新签名。Windows Authenticode 单独配置。0.0.1 的安装程序和主程序未做 Windows 代码签名。
 
-- 确认 Git 根目录只包含 Tesser。检查 `git remote -v`、`git status --short` 和 `git diff --cached --stat`。预览源码归档和说明文档中的链接。
-- 运行 `./scripts/audit.ps1`。该脚本检查索引中的路径、常见凭据格式和本机用户路径，不能代替人工审查。若密钥曾进入公开历史，先撤销和轮换。
-- 核对历史回归测试、媒体和 UI 素材来源，检查 [第三方说明](../README.third-party.md)。在托管平台启用私下漏洞报告，设置只读工作流权限并保护主分支。
-- 在干净的 Windows x64 克隆中执行 `./scripts/check.ps1 -WithAudio -NativeWindows`，记录工具版本和跳过的测试。按[测试说明](testing.md)完成人工检查。
+## 发布前
 
-### 版本记录
+1. 核对 `mygo.json`、两份 README 的版本徽章和下载链接、`CHANGELOG.md` 顶部的版本。保留已经发布的版本标签。
+2. 核对[第三方许可](../README.third-party.md)、源码来源和资源。提交后运行 `./scripts/audit.ps1` 和 `./scripts/check.ps1 -WithAudio -NativeWindows`，按[测试说明](testing.md)记录真机检查和跳过项。
+3. 在 Windows x64 上运行 `./scripts/build-release.ps1 -SmokeTest`。它用独立的应用标识、安装目录和快捷方式静默安装、覆盖安装并卸载，核对主程序、音频 DLL、许可、开始菜单和系统卸载记录。GitHub Actions 也会执行此检查，不使用私钥。可用 `-NsisArchive` 指定本地 NSIS 3.13 ZIP，脚本会校验 SHA-256。
+4. 确认待发布提交的 Windows 检查通过。只对审核过的提交使用签名密钥。不要把密钥交给拉取请求、未审核的构建或第三方脚本。
 
-在 `mygo.json` 中更新产品版本，同步更新两份 README 的版本徽章，并在 [CHANGELOG.md](../CHANGELOG.md) 顶部追加同名版本条目。保留既有版本的条目与标签。源码发行版使用 `v<版本>` 标签，指向通过 Windows 检查的提交。发布说明标明交付内容、构建方法和已知限制。
+## 签名和校验
 
-## 二进制
+保持应用标识、更新仓库和公钥稳定。在受信任的 Windows 构建机上，用 PowerShell 7.4 或更新版本运行 `./scripts/build-release.ps1 -LocalKey`。此选项从当前用户的 `%LOCALAPPDATA%\TesserRelease\update.dpapi` 读取由 Windows DPAPI 保护的 Ed25519 私钥。密钥只在构建进程中解密。也可由密钥管理器提供 MyGo 所需的 `MYGO_UPDATER_PRIVATE_KEY`，省略 `-LocalKey`，使用后清除环境变量。
 
-- 核对产品版本、标签、变更记录和构建提交。保留可重建该二进制的对应源码。
-- 先处理第三方许可兼容性和音频再分发要求。准备完整许可文件与声明。源码工作流不会上传 DLL、可执行文件或安装包。
-- 检查签名状态，未签名时明确说明。为实际发布的每个文件计算 SHA-256，校验解压、全新启动、升级与卸载。确认安装包不会包含本机设备配置。
+请用独立的安全密钥库备份长期私钥。单独复制 DPAPI 文件无法保证换机可用。丢失密钥后，已安装的客户端无法验证用新密钥签发的更新。已有渠道不能用重新生成密钥的方式恢复。
 
-## 签名更新
+脚本从 HEAD 的 Git 归档构建，检查版本和更新 URL，校验绑定应用标识、版本、目标平台和归档摘要的签名。输出在 `dist/<版本>-<提交号>/`。签名工具也可单独运行。
 
-首个支持自动更新的 Windows 发行版需要绑定一个公开的 GitHub Releases 仓库和一把长期公钥。未配置公钥和更新源的构建不会发起更新请求。不要使用临时密钥发布。
+~~~powershell
+go run ./scripts/verifyupdate <清单路径> <更新归档路径>
+~~~
 
-1. 在可信的构建机上用 `go tool mygo keygen -o <仓库外的密钥目录>` 生成 Ed25519 密钥对。私钥单独备份，丢失私钥会使已安装的客户端无法验证新版本。
-2. 运行 `./scripts/configure-updates.ps1 -Repository LeroChen/Tesser -PublicKeyFile <目录>/mygo-update.pub`。检查并提交 `mygo.json` 的公开配置。已发布后保持仓库、应用标识和公钥稳定。
-3. 每次发版更新 `mygo.json` 的版本，在 `CHANGELOG.md` 增加对应的二级版本标题。先执行上述源码与二进制检查。仅在可信的签名步骤中通过密钥管理器注入环境变量 `MYGO_UPDATER_PRIVATE_KEY`，值为私钥文件的内容。禁止向外部 PR 工作流提供密钥。
-4. 运行 `./scripts/build-release.ps1`，完成后清除签名环境变量。脚本只在本地生成和核对文件。用 `-SkipInstaller` 可以单独验证更新包。更新包签名和 Windows Authenticode 属于两项独立检查。
-5. 确认许可和再分发条件后，在同一仓库的 `v<版本>` 稳定版 Release 附上安装程序、`update-windows-amd64.json`、`tesser-<版本>-windows-amd64.tar.gz` 和对应源码。保持构建文件原名，设为最新稳定版。首版仅用完整更新包。
-6. 在独立测试目录用上一版本验证手动和自动更新，确认修改归档字节会导致拒绝安装。检查升级后的音频、配置、快捷方式和旧版本回退。
+## 发布与复核
+
+在同仓库的 `v<版本>` 稳定 Release 上传安装程序、对应源码 ZIP、校验文件、更新归档和清单。保持生成的文件名，最后上传更新清单。只推荐用户下载安装程序。发布说明应列出 Windows 签名状态、音频联网要求、源码提交和文件摘要。发布后实际下载并复核，确认最新稳定版的更新清单可访问。不要静默覆盖已经发布的二进制文件。
+
+0.0.1 是在原有源码 Release 上补发的首个安装版。GitHub 自动生成的 Source code 对应原始标签。安装版对应同页的 `Tesser-0.0.1-source.zip` 和发布说明中指定的提交。
+
+后续版本在隔离环境用上一稳定版测试手动及自动更新，核对签名拒绝、启动失败回退、声音、配置和快捷方式保留情况。

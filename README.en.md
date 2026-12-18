@@ -4,6 +4,11 @@
 <h1 align="center">Tesser</h1>
 <p align="center"><strong>One Windows desktop. A window for each Mac.</strong></p>
 <p align="center">
+  <strong><a href="https://github.com/LeroChen/Tesser/releases/download/v0.0.1/Tesser-Setup-0.0.1-x64.exe">Download for Windows x64</a></strong> ·
+  <a href="https://github.com/LeroChen/Tesser/releases/latest">Release notes and SHA-256</a><br>
+  <sub>Version 0.0.1 is unsigned on Windows. You may see an unknown publisher warning.</sub>
+</p>
+<p align="center">
   <a href="https://github.com/LeroChen/Tesser/actions/workflows/windows.yml"><img alt="Windows build and tests" src="https://github.com/LeroChen/Tesser/actions/workflows/windows.yml/badge.svg?branch=main"></a>
   <a href="CHANGELOG.md"><img alt="Version" src="https://img.shields.io/badge/version-0.0.1-2563eb"></a>
   <a href="go.mod"><img alt="Go 1.27" src="https://img.shields.io/badge/Go-1.27-087990?logo=go&amp;logoColor=white"></a>
@@ -29,11 +34,18 @@ Tesser connects a Windows x64 PC to the high-performance screen sharing service 
 - **Work across Macs.** Open multiple sessions, switch back to an existing window and close the device library without disconnecting.
 - **Keep your layout.** Choose the original display size or a fixed 1080p, 1440p or 4K desktop. In adaptive mode, Tesser requests a new virtual display size when you finish resizing the window.
 - **Copy across desktops.** Transfer plain text, HTML, PNG images, files and folders. Drop files directly into a session to send them to Downloads.
-- **Check playback.** Enable optional AAC audio at build time. The display menu can show the video format, rendered frame rate and audio status.
+- **Check playback.** Setup downloads the optional AAC runtime. The display menu can show the video format, rendered frame rate and audio status.
 
 ## Build and connect
 
-**0.0.1 is a source release.** Use Windows x64, preferably Windows 11, with Git, [Go](https://go.dev/dl/) 1.27.3 or a compatible newer version and [PowerShell](https://github.com/PowerShell/PowerShell/releases) 7.4+. Windows Media Foundation may need the HEVC Video Extensions.
+Download the x64 installer from [Releases](https://github.com/LeroChen/Tesser/releases/latest), compare its SHA-256 with `SHA256SUMS.txt` and install for your Windows account. Launch Tesser from Start. Windows Media Foundation may need the HEVC Video Extensions.
+
+Setup fetches the optional AAC decoder from MSYS2 and verifies both the package and the DLL. If offline, cancel the retry and run setup again later to enable sound. The app checks for signed updates by default. You can turn this off in Settings.
+
+<details>
+<summary>Build from source</summary>
+
+Use Windows x64, preferably Windows 11, with Git, [Go](https://go.dev/dl/) 1.27.3 or a compatible newer version and [PowerShell](https://github.com/PowerShell/PowerShell/releases) 7.4+.
 
 ```powershell
 git clone https://github.com/LeroChen/Tesser.git
@@ -42,7 +54,9 @@ Set-Location Tesser
 ./build/windows-amd64/Tesser.exe
 ```
 
-The script verifies dependencies, runs tests and builds the client. Keep the audio DLL and notice beside the executable. Omit `-WithAudio` on a clean checkout to build without downloading the optional audio runtime. Online updates are disabled in unconfigured builds.
+The script verifies dependencies, runs tests and builds the client. Keep the audio DLL and notice beside the executable. Omit `-WithAudio` on a clean checkout to build without downloading the optional audio runtime.
+
+</details>
 
 1. **On the Mac**, open System Settings → General → Sharing → Screen Sharing. Allow the account you plan to use. High-performance sessions require a supported Apple silicon Mac running macOS Sonoma 14 or later. The physical display may go blank. Check [Apple’s network requirements](https://support.apple.com/guide/mac-help/mchl1883115d/mac) and prefer a trusted wired network.
 2. **On Windows**, select **添加 Mac** (Add Mac), verify the hostname or IP address and enter the Mac account short name and password. Select **记住密码** to save credentials in Windows Credential Manager after a successful login.
