@@ -3,7 +3,7 @@ module github.com/LeroChen/Tesser
 go 1.27.3
 
 require (
-	github.com/ebitengine/purego v0.11.1
+	github.com/ebitengine/purego v0.11.3
 	github.com/egoist/mygo v1.0.0-beta.14
 	github.com/klauspost/compress v1.18.6
 	golang.org/x/image v0.47.0
