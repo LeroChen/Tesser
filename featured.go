@@ -27,15 +27,15 @@ func (d *desk) featuredDevice(h string, width int, quick bool, activate func(), 
 			row(6).Children(func() {
 				glyph(deviceIcon(name), 16, mist)
 				ui.Text(func() string {
-					source := d
+					resolution, full := d.displayFor(h)
 					if active != nil {
-						source = active
+						resolution, full = active.resolution.Get(), active.full.Get()
 					}
 					mode := "窗口"
-					if source.full.Get() {
+					if full {
 						mode = "全屏"
 					}
-					return mode + "  ·  " + source.resolution.Get()
+					return mode + "  ·  " + resolution
 				}).Style(s.TextColor(mist), s.FontSize(13), s.SingleLine(true), s.MinWidth(0), s.Ellipsis("…"))
 				ui.Spacer()
 				if favorite {

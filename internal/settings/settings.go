@@ -15,12 +15,20 @@ import (
 const MaxServers = 50
 
 type Computer struct {
+	ID                    string
+	Display               DisplayOverride `json:",omitzero"`
 	Name, Alias, Username string
 	SavedAccount          string
 	Last                  time.Time
 	Favorite              bool
 	Cover                 int
 	CoverJPEG             string
+}
+
+// Unset fields inherit future changes to the library defaults independently.
+type DisplayOverride struct {
+	Mode       string `json:",omitempty"`
+	FullScreen *bool  `json:",omitempty"`
 }
 
 func (c Computer) DisplayName() string {
@@ -30,19 +38,26 @@ func (c Computer) DisplayName() string {
 	return strings.TrimSpace(c.Name)
 }
 
+// ModifierKeys names the physical Windows key assigned to each Mac modifier.
+type ModifierKeys struct {
+	Command, Option, Control string
+}
+
 type Config struct {
-	Servers                        []string
-	Computers                      map[string]Computer
-	ListView, SortByName           bool
-	FullScreen, Stats              bool
-	AutoUpdate                     bool
-	DisplayMode                    string
-	ScrollSpeed                    int
-	AcceptClipboard, SendClipboard bool
+	Servers              []string
+	Computers            map[string]Computer
+	ListView, SortByName bool
+	FullScreen, Stats    bool
+	AutoUpdate           bool
+	DisplayMode          string
+	ScrollSpeed          int
+	ModifierKeys         ModifierKeys
+	AutoSyncClipboard    bool
+	ClipboardShortcut    string
 }
 
 func Defaults() Config {
-	return Config{FullScreen: true, AutoUpdate: true, DisplayMode: "original", AcceptClipboard: true, SendClipboard: true, Computers: make(map[string]Computer)}
+	return Config{FullScreen: true, AutoUpdate: true, AutoSyncClipboard: true, DisplayMode: "original", Computers: make(map[string]Computer)}
 }
 
 func (c *Config) AddServer(host string) {
@@ -72,8 +87,19 @@ func Load(path string) (Config, error) {
 	if err != nil {
 		return c, err
 	}
-	if err = json.Unmarshal(raw, &c); err != nil {
+	// Older releases used separate switches for each direction. Keep a
+	// previous opt-out unless the new preference was explicitly saved.
+	disk := struct {
+		*Config
+		AutoSyncClipboard, SendClipboard, AcceptClipboard *bool
+	}{Config: &c}
+	if err = json.Unmarshal(raw, &disk); err != nil {
 		return Defaults(), err
+	}
+	if disk.AutoSyncClipboard != nil {
+		c.AutoSyncClipboard = *disk.AutoSyncClipboard
+	} else if (disk.SendClipboard != nil && !*disk.SendClipboard) || (disk.AcceptClipboard != nil && !*disk.AcceptClipboard) {
+		c.AutoSyncClipboard = false
 	}
 	return c, nil
 }

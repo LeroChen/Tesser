@@ -3,6 +3,8 @@ package viewer
 import (
 	"image"
 	"testing"
+
+	"github.com/LeroChen/Tesser/rfb/apple"
 )
 
 func TestResizeKeepsFrameUntilMediaArrives(t *testing.T) {
@@ -22,18 +24,22 @@ func TestResizeKeepsFrameUntilMediaArrives(t *testing.T) {
 
 func TestClipboardNotificationPostedToUI(t *testing.T) {
 	var tasks []func()
-	s := &Session{post: func(fn func()) { tasks = append(tasks, fn) }, clip: "earlier"}
+	s := &Session{post: func(fn func()) { tasks = append(tasks, fn) }}
 	var calls []string
 	s.OnClipboardAnnounced = func(b bool) {
-		if b && s.clip == "" {
+		if b {
 			calls = append(calls, "notify")
 		}
 	}
 	s.OnClipboard = func(p string) { calls = append(calls, p) }
-	s.OnClipboardPNG = func(p []byte) { calls = append(calls, string(p)) }
+	s.OnPasteboard = func(id uint32, p apple.Selection) {
+		if id == 1 {
+			calls = append(calls, string(p.PNG))
+		}
+	}
 	s.ClipboardAnnounced(true)
 	s.Clipboard("中文")
-	s.ClipboardPNG([]byte("pic"))
+	s.Pasteboard(1, apple.Selection{PNG: []byte("pic")})
 	if len(calls) != 0 {
 		t.Fatal("reader touched UI")
 	}

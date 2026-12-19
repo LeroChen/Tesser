@@ -130,10 +130,11 @@ func (g *windowSet) reserve(r connectionRequest) (*desk, bool) {
 	d := newDesk("", cfg)
 	d.windows = g
 	d.store = root.store
-	d.full.Set(root.full.Peek())
+	mode, full := root.displayFor(r.host)
+	d.full.Set(full)
 	d.wheelSpeed.Set(root.wheelSpeed.Peek())
-	d.clipSync.Set(root.clipSync.Peek())
-	d.resolution.Set(root.resolution.Peek())
+	d.autoSync.Set(root.autoSync.Peek())
+	d.resolution.Set(mode)
 	d.showStats.Set(root.showStats.Peek())
 	d.user.Set(r.user)
 	d.remember.Set(r.remember)
@@ -222,8 +223,7 @@ func (g *windowSet) focus(d *desk) {
 		// A late pasteboard reply from the last Mac must not replace the
 		// clipboard of a newly focused session. Switching to Explorer alone
 		// still allows explicit copies to finish.
-		old.copyID++
-		old.clip = clipboardLink{shared: old.clip.shared}
+		old.resetCopy()
 	}
 	g.input = d
 	g.lastRemote = d

@@ -10,6 +10,9 @@ import (
 	"time"
 )
 
+// Pre-migration shortcuts must keep resolving across address edits.
+func connectArgs(host string) []string { return []string{"--connect", legacyDeviceID(host)} }
+
 func TestDirectLaunch(t *testing.T) {
 	cfg := sample()
 	h := cfg.Servers[0]

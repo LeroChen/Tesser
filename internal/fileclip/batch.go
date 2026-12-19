@@ -44,7 +44,7 @@ func (b *ReceiveBudget) Take(root bool) error {
 
 type Channel interface {
 	SendTree(context.Context, Tree, string, func(int64)) error
-	ReceiveTree(context.Context, string, string, *ReceiveBudget, func(int64)) ([]string, error)
+	ReceiveTree(context.Context, string, string, *ReceiveBudget, Progress) ([]string, error)
 }
 
 func Upload(ctx context.Context, link Channel, user string, paths []string, progress Progress) (string, error) {
@@ -87,17 +87,27 @@ func (b Batch) Discard() {
 	}
 }
 
-func Download(ctx context.Context, link Channel, base string, paths []string, progress Progress) (Batch, error) {
+func ValidateSelection(paths []string) error {
 	if len(paths) == 0 {
-		return Batch{}, ErrEmpty
+		return ErrEmpty
 	}
 	if len(paths) > MaxSelection {
-		return Batch{}, ErrLimit
+		return ErrLimit
 	}
 	for _, src := range paths {
-		if !path.IsAbs(src) || path.Clean(src) != src || !SafeName(path.Base(src)) || strings.ContainsRune(src, 0) {
-			return Batch{}, ErrName
+		if !path.IsAbs(src) || path.Clean(src) != src || len(src) > 4095 || !SafeName(path.Base(src)) || strings.ContainsRune(src, 0) {
+			return ErrName
 		}
+	}
+	return nil
+}
+
+func Download(ctx context.Context, link Channel, base string, paths []string, progress Progress) (Batch, error) {
+	if err := ValidateSelection(paths); err != nil {
+		return Batch{}, err
+	}
+	if err := ctx.Err(); err != nil {
+		return Batch{}, err
 	}
 	if !filepath.IsAbs(base) {
 		return Batch{}, ErrName
@@ -128,7 +138,15 @@ func Download(ctx context.Context, link Channel, base string, paths []string, pr
 			return Batch{}, err
 		}
 		var current int64
-		made, err := link.ReceiveTree(ctx, src, slot, &budget, func(n int64) { current = n; progress.report(previous+n, 0) })
+		made, err := link.ReceiveTree(ctx, src, slot, &budget, func(n, size int64) {
+			current = n
+			// ARD reports each root separately. Don't project a percentage
+			// from the first file onto a selection of unknown total size.
+			if len(paths) != 1 || size < n {
+				size = 0
+			}
+			progress.report(previous+n, size)
+		})
 		if err != nil {
 			return Batch{}, err
 		}

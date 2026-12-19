@@ -115,30 +115,3 @@ func TestWheelMotion(t *testing.T) {
 		t.Fatal("precision lost", w)
 	}
 }
-
-func TestDirectAndTaggedClipboard(t *testing.T) {
-	var l clipboardLink
-	now := time.Now()
-	p := clipboardData{text: "复制造型 ✓"}
-	l.arm(now, 55, true)
-	if !l.accept(now, 55, true, 0, 1, p) {
-		t.Fatal("direct push rejected")
-	}
-	l.arm(now, 55, true)
-	if !l.pull(now.Add(240*time.Millisecond), 55, false) {
-		t.Fatal("missed fallback")
-	}
-	if l.accept(now, 55, true, 1, 2, p) {
-		t.Fatal("accepted stale id")
-	}
-	if !l.accept(now, 55, true, 2, 2, p) {
-		t.Fatal("matching response rejected")
-	}
-	if l.accept(now, 55, true, 2, 2, p) {
-		t.Fatal("duplicate write")
-	}
-	l.arm(now, 55, true)
-	if l.accept(now, 56, true, 0, 3, p) {
-		t.Fatal("overwrote local copy")
-	}
-}

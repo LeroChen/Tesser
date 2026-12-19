@@ -28,7 +28,6 @@ type Session struct {
 	mediaOff          atomic.Bool
 	presenting        atomic.Bool
 
-	clip       string
 	ptrMask    uint16
 	mu         sync.Mutex
 	queue      inputQueue
@@ -42,7 +41,6 @@ type callbacks struct {
 	OnMediaFallback      func(error)
 	OnName               func(string)
 	OnClipboard          func(string)
-	OnClipboardPNG       func([]byte)
 	OnClipboardAnnounced func(bool)
 	OnPasteboard         func(uint32, apple.Selection)
 }

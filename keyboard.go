@@ -6,15 +6,21 @@ import (
 
 	"github.com/LeroChen/Tesser/internal/win32"
 	"github.com/LeroChen/Tesser/viewer/keymap"
+	"github.com/egoist/mygo/ui"
 )
 
 type keyboardState struct {
-	kb             *keymap.Keyboard
-	altGr          *time.Timer
-	clipKeys       clipboardKeys
-	releaseCommand func()
-	releaseInput   func()
-	localKeys      map[uint32]bool
+	modifiers         *ui.Signal[modifierLayout]
+	clipboardShortcut *ui.Signal[clipboardBinding]
+	chordClipboard    ui.Modifiers
+	chord             modifierLayout
+	kb                *keymap.Keyboard
+	altGr             *time.Timer
+	held              map[uint32]uint32 // physical keys currently forwarded to the Mac
+	queuedClipboard   func()
+	releaseCommand    func()
+	releaseInput      func()
+	localKeys         map[uint32]bool
 }
 
 func (d *desk) focusRemote() {
@@ -33,7 +39,7 @@ func (d *desk) focusRemote() {
 	release, err := win32.GrabCommand(d.hwnd)
 	if err != nil {
 		d.win.Update(func() {
-			problem(d.sessionUI, "无法接管 Win 键，部分 Command 快捷键可能由 Windows 处理。")
+			problem(d.sessionUI, "无法接管 Win 键，部分组合键可能由 Windows 处理。")
 		})
 		return
 	}
@@ -49,8 +55,7 @@ func (d *desk) release() {
 		d.releaseInput = nil
 	}
 	d.cancelAltGr()
-	d.clip.menuUntil = time.Time{}
-	d.clip.interrupted = true
+	d.detachCopy()
 	if d.releaseCommand != nil {
 		d.releaseCommand()
 		d.releaseCommand = nil
@@ -66,18 +71,18 @@ func (d *desk) release() {
 		d.hideToolbar()
 	}
 	d.atEdge = false
-	if d.session == nil {
-		d.clipKeys = clipboardKeys{}
-		clear(d.localKeys)
-		return
-	}
-	for _, k := range keys {
-		if !d.localKeys[k.Code] {
-			d.clipKeys.forward(k, false, nil, d.session.Key)
+	clear(d.held)
+	if d.session != nil {
+		for _, k := range keys {
+			if !d.localKeys[k.Code] {
+				d.session.Key(k.Code, d.chord.remote(k.KeySym), false)
+			}
 		}
 	}
 	clear(d.localKeys)
-	d.clipKeys = clipboardKeys{}
+	if d.session == nil {
+		return
+	}
 	if d.buttons != 0 {
 		d.buttons = 0
 		d.sendPosition()
@@ -114,72 +119,124 @@ func (d *desk) key(event keymap.WinKey) bool {
 
 func (d *desk) sendKeys(events []keymap.Event) {
 	for _, k := range events {
-		if k.Down {
-			d.clip.interrupted = true
+		if d.localKeys[k.Code] {
+			if !k.Down {
+				delete(d.localKeys, k.Code)
+			}
+		} else if k.Down {
+			d.keyDown(k)
+		} else {
+			delete(d.held, k.Code)
+			d.session.Key(k.Code, d.chord.remote(k.KeySym), false)
 		}
-		if d.shortcut(k) {
-			continue
+		// Ctrl and Alt may map to any pair of Mac modifiers. Don't send a
+		// synthetic Command chord until the entire physical chord is up.
+		if d.queuedClipboard != nil && len(d.held)+len(d.localKeys) == 0 {
+			run := d.queuedClipboard
+			d.queuedClipboard = nil
+			d.postShortcut(run)
 		}
-		d.clipKeys.forward(k, d.clipSync.Peek(), d.clipboardAction, d.session.Key)
 	}
 }
 
-// Decide ownership on the first press. Repeats and release must stay
-// with the same recipient even if the modifier keys change mid-press.
-func (d *desk) shortcut(k keymap.Event) bool {
-	if d.localKeys[k.Code] {
-		if !k.Down {
-			delete(d.localKeys, k.Code)
-		}
-		return true
-	}
-	if !k.Down {
-		return false
-	}
-	if _, sent := d.clipKeys.held[k.Code]; sent {
-		return false
-	}
-	var action func()
-	switch {
-	case k.KeySym == keymap.XK_F1+10 && len(d.clipKeys.held) == 0:
-		action = d.toggleFull
-	case len(d.clipKeys.held) == 2:
-		var ctrl, alt bool
-		for _, held := range d.clipKeys.held {
-			switch held.KeySym {
-			case keymap.XK_Control_L, keymap.XK_Control_R:
-				ctrl = true
-			case keymap.XK_Alt_L, keymap.XK_Alt_R:
-				alt = true
-			}
-		}
-		if ctrl && alt {
-			switch k.KeySym {
-			case keymap.XK_Return, keymap.XK_KP_Enter:
-				action = d.toggleFull
-			case keymap.XK_M, keymap.XK_m:
-				action = d.toggleToolbar
-			}
-		}
-	}
-	if action == nil {
-		return false
-	}
-	if d.localKeys == nil {
+func (d *desk) keyDown(k keymap.Event) {
+	if d.held == nil {
+		d.held = make(map[uint32]uint32)
 		d.localKeys = make(map[uint32]bool)
 	}
-	d.localKeys[k.Code] = true
+	if _, repeated := d.held[k.Code]; !repeated {
+		if len(d.held)+len(d.localKeys) == 0 {
+			d.chord = d.owner().modifiers.Peek()
+			d.chordClipboard = d.owner().clipboardShortcut.Peek().mods
+		}
+		// Alt can precede the Windows task switcher. A modifier alone
+		// doesn't change a Finder selection.
+		if k.KeySym == keymap.XK_Alt_L || k.KeySym == keymap.XK_Alt_R {
+			d.queuedClipboard = nil
+		} else {
+			d.interruptCopy()
+		}
+		if action, clipboard := d.shortcut(k.KeySym); action != nil {
+			d.localKeys[k.Code] = true
+			if clipboard {
+				d.queuedClipboard = action
+			} else {
+				d.postShortcut(action)
+			}
+			return
+		}
+		if len(d.held) == 1 && len(d.localKeys) == 0 {
+			for _, sym := range d.held {
+				if mod := d.chord.remote(sym); mod == keymap.XK_Super_L || mod == keymap.XK_Super_R {
+					if !d.nativeClipboard(k.KeySym | 0x20) {
+						d.localKeys[k.Code] = true
+						return
+					}
+				}
+			}
+		}
+	}
+	d.held[k.Code] = k.KeySym
+	d.session.Key(k.Code, d.chord.remote(k.KeySym), true)
+}
+
+// Session commands use physical keys, independently of the Mac layout.
+func (d *desk) shortcut(sym uint32) (action func(), clipboard bool) {
+	if len(d.localKeys) != 0 {
+		return nil, false
+	}
+	if sym == keymap.XK_F1+10 && len(d.held) == 0 {
+		return d.toggleFull, false
+	}
+	if len(d.held) < 2 || len(d.held) > 3 {
+		return nil, false
+	}
+	var mods ui.Modifiers
+	for _, held := range d.held {
+		var m ui.Modifiers
+		switch held {
+		case keymap.XK_Control_L, keymap.XK_Control_R:
+			m = ui.Ctrl
+		case keymap.XK_Alt_L, keymap.XK_Alt_R:
+			m = ui.Alt
+		case keymap.XK_Shift_L, keymap.XK_Shift_R:
+			m = ui.Shift
+		default:
+			return nil, false
+		}
+		if mods&m != 0 {
+			return nil, false
+		}
+		mods |= m
+	}
+	if mods == ui.Ctrl|ui.Alt {
+		switch sym {
+		case keymap.XK_Return, keymap.XK_KP_Enter:
+			return d.toggleFull, false
+		case keymap.XK_M, keymap.XK_m:
+			return d.toggleToolbar, false
+		}
+	}
+	if mods == d.chordClipboard {
+		switch sym {
+		case 'C', 'c':
+			return d.copyToWindows, true
+		case 'V', 'v':
+			return d.pasteFromWindows, true
+		}
+	}
+	return nil, false
+}
+
+func (d *desk) postShortcut(action func()) {
 	if d.win == nil {
 		action()
-		return true
+		return
 	}
-	// A Win32 message hook runs outside the normal MyGo event dispatch.
-	// Post only local UI work and discard it if the session has changed.
 	conn := d.session
 	d.win.Update(func() {
 		if d.session == conn && d.state.Peek() == live {
 			action()
 		}
 	})
-	return true
 }

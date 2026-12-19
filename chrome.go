@@ -183,7 +183,10 @@ func (d *desk) sidebar() {
 			})
 		})
 		for _, v := range [][3]string{{"help", "info", "使用帮助"}, {"settings", "settings", "设置"}} {
-			d.nav(v[1], v[2], expanded, func() bool { return d.page.Get() == v[0] }, func() { d.password.Set(""); d.clearError(); d.page.Set(v[0]) }, nil)
+			d.nav(v[1], v[2], expanded, func() bool {
+				page := d.page.Get()
+				return page == v[0] || v[0] == "settings" && page == "keyboard"
+			}, func() { d.password.Set(""); d.clearError(); d.page.Set(v[0]) }, nil)
 		}
 	})
 }

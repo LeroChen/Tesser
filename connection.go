@@ -48,7 +48,7 @@ func (d *desk) connection(h string) {
 					ui.Divider()
 					login.render(d, h, expanded, connect)
 				})
-				panel().Children(d.displayOptions)
+				d.deviceDisplayOptions(h)
 				d.warning()
 				row(8).Children(func() {
 					glyph("info", 15, mist)
@@ -67,14 +67,10 @@ func (d *desk) connection(h string) {
 func (d *desk) identity(h string) {
 	title := d.name(h)
 	row(18).Style(s.Padding(12, 20)).Children(func() {
-		machine(title, 144, 96, d.wallpaper(h))
+		machine(title, 102, 68, d.wallpaper(h))
 		ui.Column().Style(s.Width(0), s.Grow(1), s.Gap(4)).Children(func() {
 			single(title, 22, 600, ink).Tooltip(title)
 			single(cleanAddress(h), 13, 400, mist).Tooltip(cleanAddress(h))
-			row(6).Style(s.MarginTop(4), s.AlignSelf(s.Start), s.Padding(3, 8), s.Radius(5), s.Background(pale)).Children(func() {
-				glyph("monitor-play", 13, accent)
-				text("高性能模式", 12, 500, accent)
-			})
 		})
 	})
 }
@@ -109,13 +105,18 @@ func (d *desk) waitingPage() {
 	h := d.current.Peek()
 	cancel := d.disconnect
 	ui.Shortcut(0, ui.KeyEscape, cancel)
-	ui.Column().Style(s.Width(480), s.MaxWidth(s.Percent(90)), s.Align(s.Center), s.Gap(12), entrance).Children(func() {
-		machine(d.name(h), 240, 160, d.wallpaper(h))
-		single(d.name(h), 26, 600, ink).Style(s.MaxWidth(s.Percent(100)))
-		single(cleanAddress(h), 14, 400, mist).Style(s.MaxWidth(s.Percent(100)))
-		ui.ProgressBar(float64(-1)).Label("连接进度").Style(s.Width(264), s.MaxWidth(s.Percent(90)), s.Height(4), s.MarginTop(10))
-		ui.Text(d.notice).Role(ui.RoleStatus).Style(s.FontSize(14), s.TextColor(ink))
-		ui.Button("取消连接").Tooltip("取消连接  (Esc)").Style(s.MarginTop(12), s.Width(124), s.Height(34)).OnClick(cancel)
+	size := ui.Current().Size()
+	ui.Column().Style(s.Width(480), s.MaxWidth(s.Percent(90)), s.Align(s.Center), s.Gap(8), entrance).Children(func() {
+		ui.Show(func() bool { return size.Get().Height >= 460 }, func() {
+			machine(d.name(h), 240, 160, d.wallpaper(h))
+		})
+		ui.Show(func() bool { return size.Get().Height >= 240 }, func() {
+			single(d.name(h), 26, 600, ink).Style(s.MaxWidth(s.Percent(100)))
+			single(cleanAddress(h), 14, 400, mist).Style(s.MaxWidth(s.Percent(100)))
+		})
+		ui.ProgressBar(float64(-1)).Label("连接进度").Style(s.Width(264), s.MaxWidth(s.Percent(90)), s.Height(4), s.MarginTop(8))
+		ui.Text(d.notice).Role(ui.RoleStatus).Style(s.FontSize(14), s.TextColor(ink), s.MaxLines(2), s.MaxWidth(s.Percent(100)))
+		ui.Button("取消连接").Tooltip("取消连接  (Esc)").Style(s.MarginTop(8), s.Width(124), s.Height(34)).OnClick(cancel)
 	})
 }
 

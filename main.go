@@ -60,12 +60,16 @@ func newDesk(path string, cfg settings.Config) *desk {
 	d.initProfiles(cfg)
 	d.updates = newUpdates(cfg.AutoUpdate)
 	d.transferNote = ui.NewSignal("")
+	d.transferRate = ui.NewSignal("")
 	d.transferProgress = ui.NewSignal(float64(-1))
-	d.clipSync = ui.NewSignal(cfg.AcceptClipboard && cfg.SendClipboard)
+	d.localClipboard = windowsClipboard{d}
+	d.autoSync = ui.NewSignal(cfg.AutoSyncClipboard)
 	d.resolution = ui.NewSignal(displayChoice(cfg.DisplayMode).title)
 	d.showStats = ui.NewSignal(cfg.Stats)
 	d.wheelSpeed = ui.NewSignal(wheelLabels[min(max(cfg.ScrollSpeed, 0), len(wheelLabels)-1)])
 	d.kb = keymap.NewKeyboard(&win32.Layout{})
+	d.modifiers = ui.NewSignal(loadModifiers(cfg.ModifierKeys))
+	d.clipboardShortcut = ui.NewSignal(loadClipboardShortcut(cfg.ClipboardShortcut))
 	return d
 }
 

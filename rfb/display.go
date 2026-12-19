@@ -58,6 +58,36 @@ type displayState struct {
 }
 
 func (c *Client) DisplayConfigurationAvailable() bool { return c.accepts(29) }
+
+// Release the rejected mode so an identical retry can reach the wire.
+// If a newer size was queued, continue directly with that request.
+func (c *Client) rejectDisplay(status int) error {
+	c.mu.Lock()
+	s := &c.display
+	if s.current.scale == 0 {
+		c.mu.Unlock()
+		return nil
+	}
+	if s.timer != nil {
+		s.timer.Stop()
+		s.timer = nil
+	}
+	if s.next == s.current {
+		s.next = mode{}
+	}
+	s.current = mode{}
+	if s.next.scale != 0 {
+		err := c.dispatchLocked()
+		c.mu.Unlock()
+		return err
+	}
+	c.mu.Unlock()
+	if handler, ok := c.h.(interface{ DesktopSizeFailed(int) }); ok {
+		handler.DesktopSizeFailed(status)
+	}
+	return nil
+}
+
 func (c *Client) SetDisplayConfiguration(w, h, d int) error {
 	if !c.DisplayConfigurationAvailable() {
 		return ErrNoDisplayConfiguration

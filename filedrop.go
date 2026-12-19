@@ -16,10 +16,6 @@ func (d *desk) bindFileDrop(surface ui.Element) {
 		if drop.Operation != transfer.Copy || d.state.Peek() != live {
 			return
 		}
-		if !d.clipSync.Peek() {
-			hint(d.sessionUI, "请先开启剪贴板同步。")
-			return
-		}
 		if d.session == nil || !d.session.FileCopyAvailable() {
 			problem(d.sessionUI, "当前 Mac 会话不支持文件传输。")
 			return
@@ -29,13 +25,10 @@ func (d *desk) bindFileDrop(surface ui.Element) {
 			problem(d.sessionUI, "未能读取拖入的文件。")
 			return
 		}
-		d.beginFiles(paths, 0, false)
+		d.sendFiles(paths, nil)
 	})
 	ui.Show(over, func() {
 		ui.Text(func() string {
-			if !d.clipSync.Get() {
-				return "请先开启剪贴板同步"
-			}
 			if d.transferNote.Get() != "" {
 				return "请等待当前传输完成"
 			}

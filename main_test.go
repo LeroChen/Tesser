@@ -80,7 +80,7 @@ func TestTesser(t *testing.T) {
 	if d.state.Peek() != home || d.notice.Peek() == "" {
 		t.Fatal("missing credentials accepted")
 	}
-	if !tt.HasText("高性能模式") || tt.HasText("共享 Mac 屏幕") || !tt.HasText("连接时 Mac 本机可能息屏") {
+	if tt.HasText("高性能模式") || tt.HasText("共享 Mac 屏幕") || !tt.HasText("连接时 Mac 本机可能息屏") {
 		t.Fatal(tt.Texts())
 	}
 	click("返回")

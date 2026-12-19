@@ -241,10 +241,7 @@ func (d *desk) bindSession(conn *viewer.Session, host string) {
 		if d.session != conn {
 			return
 		}
-		d.dynamic = false
-		d.alignWindow()
-		d.cancelResize()
-		problem(d.sessionUI, "Mac 未接受分辨率更改，已保留当前画面。")
+		d.resizeRefused()
 	}
 }
 
@@ -309,6 +306,7 @@ func (d *desk) shutdown() {
 	d.cancelResize()
 	d.resizeFastUntil = time.Time{}
 	d.resetStats()
+	d.clearSelection()
 	d.cancelFiles()
 	d.release()
 	d.clip = clipboardLink{}

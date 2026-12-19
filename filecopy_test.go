@@ -2,9 +2,7 @@ package main
 
 import (
 	"context"
-	"github.com/LeroChen/Tesser/viewer/keymap"
-	"github.com/egoist/mygo/transfer"
-	"path/filepath"
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -26,7 +24,7 @@ func TestFileCopyGesture(t *testing.T) {
 	if !link.claimFiles(now, 8, 2, 2) || link.claimFiles(now, 8, 2, 2) {
 		t.Fatal("selection not consumed exactly once")
 	}
-	if !link.useMac(now.Add(time.Minute), 8) {
+	if link.shared != 8 {
 		t.Fatal("paste inside Mac replaced native selection")
 	}
 }
@@ -56,24 +54,7 @@ func TestFileCopyOverlay(t *testing.T) {
 	}
 }
 
-func TestCopyPathnamesOnlyOnCommandOptionC(t *testing.T) {
-	for _, tc := range []struct {
-		keys    []uint32
-		gesture uint32
-	}{
-		{[]uint32{keymap.XK_Super_R, keymap.XK_Alt_L, 'c'}, copyPathnames},
-		{[]uint32{keymap.XK_Super_L, 'c'}, 'c'},
-		{[]uint32{keymap.XK_Control_L, keymap.XK_Alt_L, 'c'}, 0},
-	} {
-		var keys clipboardKeys
-		var gesture uint32
-		for _, sym := range tc.keys {
-			keys.forward(keymap.Event{KeySym: sym, Code: sym, Down: true}, true, func(letter uint32) bool { gesture = letter; return true }, func(uint32, uint32, bool) {})
-		}
-		if gesture != tc.gesture {
-			t.Fatal("unexpected gesture", gesture)
-		}
-	}
+func TestFinderPaths(t *testing.T) {
 	if !slices.Equal(finderPaths("/Users/a/中文 1\r\n/Users/b/test/\n"), []string{"/Users/a/中文 1", "/Users/b/test"}) {
 		t.Fatal("multi-selection")
 	}
@@ -83,59 +64,99 @@ func TestCopyPathnamesOnlyOnCommandOptionC(t *testing.T) {
 		}
 	}
 }
-func TestExplorerFileClipboard(t *testing.T) {
-	base := t.TempDir()
-	input := []string{filepath.Join(base, "文稿 #1.txt"), filepath.Join(base, "照片 💡")}
-	data, err := explorerFiles(input)
-	if err != nil {
-		t.Fatal(err)
+
+func TestSelectionCoalescesFileRequests(t *testing.T) {
+	started := make(chan *fileSelection, 8)
+	s := newFileSelection(func(p *fileSelection) { started <- p })
+	defer s.close()
+	if len(started) != 0 {
+		t.Fatal("copy triggered a transfer")
 	}
-	paths, err := data.Files()
-	if err != nil || !slices.Equal(paths, input) {
-		t.Fatal(paths, err)
+	result := make(chan error, 8)
+	input := []string{"文稿 #1.txt", "照片 💡"}
+	for range 8 {
+		go func() {
+			got, err := s.read(t.Context())
+			if err == nil && !slices.Equal(got, input) {
+				err = errors.New("wrong files")
+			}
+			result <- err
+		}()
 	}
-	effect, err := data.Read("Preferred DropEffect")
-	if err != nil || !slices.Equal(effect, []byte{1, 0, 0, 0}) || slices.Contains(data.Formats(), transfer.URIList) {
-		t.Fatal(data.Formats(), err)
+	(<-started).resolve(input, nil)
+	for range 8 {
+		if err := <-result; err != nil {
+			t.Fatal(err)
+		}
 	}
-}
-func TestFinderCopyFromMenu(t *testing.T) {
-	now := time.Now()
-	var l clipboardLink
-	l.contextMenu(now)
-	if l.claimFiles(now, 11, 0, 2) {
-		t.Fatal("opening context menu triggered download")
+	if len(started) != 0 {
+		t.Fatal("duplicate download")
 	}
-	l.arm(now.Add(time.Second), 11, false)
-	if !l.pull(now.Add(2*time.Second), 11, false) {
-		t.Fatal("switching to Windows lost menu copy")
-	}
-	if l.claimFiles(now.Add(2*time.Second), 11, 1, 2) {
-		t.Fatal("stale id")
-	}
-	if !l.claimFiles(now.Add(2*time.Second), 11, 2, 2) {
-		t.Fatal("menu copy lost")
-	}
-	if l.claimFiles(now.Add(2*time.Second), 11, 2, 2) {
-		t.Fatal("duplicate")
-	}
-	l.contextMenu(now)
-	l.arm(now.Add(time.Minute), 11, false)
-	if l.claimFiles(now.Add(time.Minute), 11, 0, 3) {
-		t.Fatal("expired menu")
+	s.cancel()
+	if _, err := s.read(t.Context()); !errors.Is(err, context.Canceled) {
+		t.Fatal("stale copy served")
 	}
 }
-func TestFileReplyWinsOverText(t *testing.T) {
-	now := time.Now()
-	var l clipboardLink
-	l.arm(now, 14, true)
-	if !l.pull(now, 14, true) {
-		t.Fatal("initial pull")
+
+func TestSelectionCanceledBeforeAndDuringPaste(t *testing.T) {
+	for _, before := range []bool{true, false} {
+		started := make(chan struct{})
+		s := newFileSelection(func(*fileSelection) { close(started) })
+		defer s.close()
+		if before {
+			s.cancel()
+		}
+		done := make(chan error, 1)
+		go func() { _, err := s.read(t.Context()); done <- err }()
+		if !before {
+			<-started
+			s.cancel()
+		}
+		if err := <-done; !errors.Is(err, context.Canceled) {
+			t.Fatal(err)
+		}
+		if before {
+			select {
+			case <-started:
+				t.Fatal("canceled offer started")
+			default:
+			}
+		}
 	}
-	if !l.claimFiles(now.Add(80*time.Millisecond), 14, 6, 6) {
-		t.Fatal("file missing")
+}
+
+func TestRapidCopiesAcrossSessions(t *testing.T) {
+	a, b := newDesk("", sample()), newDesk("", sample())
+	w := &windowSet{sessions: map[string]*desk{"a": a, "b": b}}
+	a.windows, b.windows = w, w
+	defer a.clearSelection()
+	defer b.clearSelection()
+	for range 50 {
+		a.clip.arm(time.Now(), 42, true)
+		id := a.copyID
+		a.selection = newFileSelection(func(*fileSelection) { t.Fatal("stale download") })
+		b.supersedeCopies()
+		if a.clip.claimFiles(time.Now(), 42, id, a.copyID) || a.clip.claimFiles(time.Now(), 42, 0, a.copyID) {
+			t.Fatal("late Finder reply won over a newer copy")
+		}
+		if _, err := a.selection.read(t.Context()); !errors.Is(err, context.Canceled) {
+			t.Fatal("old offer was not retired")
+		}
+		a, b = b, a
 	}
-	if l.active(now.Add(175*time.Millisecond), 14) || l.accept(now.Add(175*time.Millisecond), 14, true, 0, 6, clipboardData{text: "name.txt"}) {
-		t.Fatal("late text consumed clipboard")
+}
+
+func TestCancelCrossMacPaste(t *testing.T) {
+	started := make(chan struct{})
+	s := newFileSelection(func(*fileSelection) { close(started) })
+	defer s.close()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { _, err := s.read(ctx); done <- err }()
+	<-started
+	cancel()
+	if err := <-done; !errors.Is(err, context.Canceled) || s.ctx.Err() == nil {
+		t.Fatal("source kept fetching after the destination canceled", err)
 	}
 }

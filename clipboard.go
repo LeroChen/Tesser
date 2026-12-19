@@ -3,7 +3,6 @@ package main
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"image/png"
 	"slices"
 	"strings"
@@ -14,109 +13,24 @@ import (
 	"github.com/LeroChen/Tesser/rfb"
 	"github.com/LeroChen/Tesser/rfb/apple"
 	"github.com/LeroChen/Tesser/viewer"
-	"github.com/LeroChen/Tesser/viewer/keymap"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 )
 
 type clipboardState struct {
-	clip     clipboardLink
-	copyID   uint32
-	clipSync *ui.Signal[bool]
+	localClipboard clipboardHost
+	clip           clipboardLink
+	copyID         uint32
+	autoSync       *ui.Signal[bool]
 }
 
 const clipboardTextLimit = 1 << 20
-const copyPathnames uint32 = 1 << 24
-
-// Keep physical modifiers separate from a translated copy chord. Synthetic
-// key presses are balanced before the next physical event is processed.
-type clipboardKeys struct {
-	held      map[uint32]keymap.Event
-	swallowed map[uint32]bool
-}
-
-func (k *clipboardKeys) forward(e keymap.Event, enabled bool, prepare func(uint32) bool, send func(uint32, uint32, bool)) {
-	if k.swallowed[e.Code] {
-		if !e.Down {
-			delete(k.swallowed, e.Code)
-		}
-		return
-	}
-	if !e.Down {
-		delete(k.held, e.Code)
-		send(e.Code, e.KeySym, false)
-		return
-	}
-	if k.held == nil {
-		k.held = make(map[uint32]keymap.Event)
-		k.swallowed = make(map[uint32]bool)
-	}
-	letter := e.KeySym | 0x20
-	if letter == 'c' || letter == 'v' || letter == 'x' {
-		var control, shift keymap.Event
-		for _, mod := range k.held {
-			switch mod.KeySym {
-			case keymap.XK_Control_L, keymap.XK_Control_R:
-				control = mod
-			case keymap.XK_Shift_L, keymap.XK_Shift_R:
-				shift = mod
-			}
-		}
-		if control.Down && len(k.held) == 1 {
-			k.swallowed[e.Code] = true
-			send(control.Code, control.KeySym, false)
-			if !enabled || prepare(letter) {
-				send(0xdb, keymap.XK_Super_L, true)
-				send(e.Code, letter, true)
-				send(e.Code, letter, false)
-				send(0xdb, keymap.XK_Super_L, false)
-			}
-			send(control.Code, control.KeySym, true)
-			return
-		}
-		// Cmd-C is Copy. Ctrl-Shift-C explicitly sends the terminal's
-		// Ctrl-C, without changing any other Control shortcut.
-		if letter == 'c' && control.Down && shift.Down && len(k.held) == 2 {
-			k.swallowed[e.Code] = true
-			send(shift.Code, shift.KeySym, false)
-			send(e.Code, 'c', true)
-			send(e.Code, 'c', false)
-			send(shift.Code, shift.KeySym, true)
-			return
-		}
-	}
-	if enabled && len(k.held) == 2 && letter == 'c' {
-		var command, option bool
-		for _, mod := range k.held {
-			switch mod.KeySym {
-			case keymap.XK_Super_L, keymap.XK_Super_R:
-				command = true
-			case keymap.XK_Alt_L, keymap.XK_Alt_R:
-				option = true
-			}
-		}
-		if command && option {
-			prepare(copyPathnames)
-		}
-	}
-	if enabled && len(k.held) == 1 && (letter == 'c' || letter == 'x' || letter == 'v') {
-		for _, mod := range k.held {
-			if mod.KeySym == keymap.XK_Super_L || mod.KeySym == keymap.XK_Super_R {
-				if !prepare(letter) {
-					k.swallowed[e.Code] = true
-					return
-				}
-			}
-		}
-	}
-	k.held[e.Code] = e
-	send(e.Code, e.KeySym, true)
-}
 
 type clipboardData struct {
 	text, html string
 	image      []byte
+	fileList   bool // presence only, never render a delayed file offer during auto-sync
 }
 
 func (p clipboardData) valid() bool {
@@ -133,131 +47,141 @@ func (p clipboardData) valid() bool {
 	return err == nil && cfg.Width <= 8192 && cfg.Height <= 8192 && cfg.Width*cfg.Height <= 16<<20
 }
 
-func (p clipboardData) hash() [32]byte {
-	if p.text != "" {
-		return sha256.Sum256([]byte(p.text))
-	}
-	if p.html != "" {
-		return sha256.Sum256([]byte(p.html))
-	}
-	return sha256.Sum256(p.image)
-}
-
-// Windows owns a new sequence number after every copy. A reply from an
-// earlier gesture must never replace a newer local copy, even after Alt+Tab.
-// Keep no background listener and no copy of the user's Windows clipboard.
+// Each request is tied to one Windows clipboard generation. Only an
+// explicit cross-device command is allowed to publish a file offer.
 type clipboardLink struct {
 	finderIntent
-	intent, pending       time.Time
-	intentSeq, pendingSeq uint32
-	explicit, pathnames   bool
-	menuUntil             time.Time
-	menu, waitingForPath  bool
-	shared                uint32
-	sent                  [32]byte
+	expires     time.Time
+	seq, shared uint32
+	explicit    bool
 }
 
-// Finder's menu command has no keyboard event. Only the next primary
-// click following a context click may accept a typed file selection.
-// Opening a menu alone never requests or downloads the clipboard.
-func (l *clipboardLink) contextMenu(now time.Time) {
-	l.menuUntil = now.Add(15 * time.Second)
-}
-func (l *clipboardLink) fileGesture() bool { return l.explicit || l.menu }
 func (l *clipboardLink) arm(now time.Time, seq uint32, explicit bool) {
-	menu := !explicit && now.Before(l.menuUntil)
-	if !explicit && !menu && l.fileGesture() && (now.Before(l.intent) || now.Before(l.pending)) {
-		return
-	}
-	l.finderIntent = finderIntent{}
-	l.intent = now.Add(3 * time.Second)
-	l.intentSeq = seq
-	l.explicit, l.menu = explicit, menu
-	l.pending, l.menuUntil = time.Time{}, time.Time{}
-	l.pathnames, l.waitingForPath = false, false
-	if l.fileGesture() {
-		l.sent = [32]byte{}
-	}
+	*l = clipboardLink{expires: now.Add(4 * time.Second), seq: seq, shared: seq, explicit: explicit}
 }
+
 func (l *clipboardLink) active(now time.Time, seq uint32) bool {
-	return now.Before(l.intent) && l.intentSeq == seq || now.Before(l.pending) && l.pendingSeq == seq
+	return seq == l.seq && now.Before(l.expires)
 }
-func (d *desk) armCopy(explicit bool) {
-	now, seq := time.Now(), win32.ClipboardSequence()
-	if !explicit && !now.Before(d.clip.menuUntil) && d.clip.fileGesture() && d.clip.active(now, seq) {
-		return
+
+func (l *clipboardLink) accepts(now time.Time, seq, id, current uint32) bool {
+	return (id == 0 || id == current) && l.active(now, seq)
+}
+
+func (l *clipboardLink) claimFiles(now time.Time, seq, id, current uint32) bool {
+	if !l.explicit || !l.accepts(now, seq, id, current) {
+		return false
 	}
-	if d.windows != nil && (explicit || now.Before(d.clip.menuUntil)) {
-		// Only the latest copy can publish to the Windows clipboard.
-		// Outgoing transfers continue regardless of keyboard focus.
-		for _, other := range d.windows.sessions {
-			if other != d && other.job != nil && other.job.incoming {
-				other.cancelFiles()
-			}
-		}
+	*l = clipboardLink{shared: seq}
+	return true
+}
+
+func (d *desk) resetCopy() {
+	if d.clip.pathnames {
+		d.clearFinderHint()
 	}
 	d.copyID++
-	d.clip.arm(now, seq, explicit)
-	if !explicit {
-		return
-	}
-	id, conn, post := d.copyID, d.session, d.win.Update
-	// A change notification can precede Finder publishing its URLs.
-	// Re-read only for this specific copy and only while it is unresolved.
-	for i, delay := range []time.Duration{240 * time.Millisecond, 750 * time.Millisecond, 2500 * time.Millisecond} {
-		time.AfterFunc(delay, func() {
-			post(func() {
-				if d.session != conn || d.copyID != id || !d.clipSync.Peek() || !conn.Encrypted() || !d.clip.explicit || !d.clip.active(time.Now(), win32.ClipboardSequence()) {
-					return
-				}
-				if i == 2 {
-					problem(d.sessionUI, "Mac 未返回可用内容。拷贝 Finder 文件可按 Win + Alt + C。")
-					return
-				}
-				if d.clip.pull(time.Now(), seq, d.win.IsFocused()) || i == 1 {
-					conn.PullPasteboard(id)
-				}
-			})
+	d.clip = clipboardLink{shared: d.clip.shared}
+}
+
+func (d *desk) beginCopy(explicit bool) {
+	d.resetCopy()
+	d.clip.arm(time.Now(), d.localClipboard.sequence(), explicit)
+	if explicit {
+		d.afterCopy(3800*time.Millisecond, func() {
+			d.resetCopy()
+			problem(d.sessionUI, "未收到可复制的内容，请保持选中并重试。")
 		})
 	}
 }
 
-func (l *clipboardLink) pull(now time.Time, seq uint32, focused bool) bool {
-	if !now.Before(l.intent) || seq != l.intentSeq || (!focused && !l.fileGesture()) {
-		return false
+// A failed Windows import must not turn into a paste of stale Mac data.
+// Only the mapped Command chord enters here. Control+C remains untouched.
+func (d *desk) nativeClipboard(letter uint32) bool {
+	switch letter {
+	case 'c', 'x':
+		if d.autoSync.Peek() && d.session.Encrypted() {
+			d.beginCopy(false)
+		} else {
+			d.resetCopy()
+		}
+	case 'v':
+		if d.autoSync.Peek() && d.session.Encrypted() {
+			return d.importWindows(false) != pasteStopped
+		}
 	}
-	l.intent = time.Time{}
-	l.pending, l.pendingSeq = now.Add(4*time.Second), seq
 	return true
 }
 
-func (l *clipboardLink) useMac(now time.Time, seq uint32) bool {
-	return (seq != 0 && seq == l.shared) || (l.explicit && now.Before(l.intent) && seq == l.intentSeq) ||
-		(now.Before(l.pending) && seq == l.pendingSeq)
+func (d *desk) clipboardReady() bool {
+	return d.session != nil && d.state.Peek() == live && d.session.Encrypted() &&
+		d.localClipboard.focused() && len(d.held)+len(d.localKeys) == 0 && d.buttons == 0
 }
 
-func (l *clipboardLink) receive(now time.Time, seq uint32, p clipboardData) bool {
-	if !now.Before(l.pending) {
-		return false
+func (d *desk) copyToWindows() {
+	if !d.clipboardReady() {
+		return
 	}
-	l.pending = time.Time{}
-	return seq == l.pendingSeq && p.valid() && p.hash() != l.sent
+	d.beginCopy(true)
+	sendCommand(d.session, 'c', false)
 }
 
-func (l *clipboardLink) accept(now time.Time, seq uint32, focused bool, id, current uint32, p clipboardData) bool {
-	if id != 0 && id != current {
-		return false
+func (d *desk) pasteFromWindows() {
+	if !d.clipboardReady() {
+		return
 	}
-	if !now.Before(l.pending) && !l.pull(now, seq, focused) {
-		return false
+	d.resetCopy()
+	if d.importWindows(true) == pastePrepared {
+		sendCommand(d.session, 'v', false)
 	}
-	return l.receive(now, seq, p)
 }
 
-// Read a single Windows selection. HTML is kept alongside its fallback.
-func readLocalContent() clipboardData {
+// Keep OS clipboard access and scheduling on the owning window thread.
+type clipboardHost interface {
+	sequence() uint32
+	focused() bool
+	read(allowFiles bool) (clipboardData, []string)
+	write(clipboardData) error
+	offerFiles([]string, uint32)
+	after(time.Duration, func())
+}
+
+type windowsClipboard struct{ desk *desk }
+
+func (w windowsClipboard) sequence() uint32 { return win32.ClipboardSequence() }
+func (w windowsClipboard) focused() bool    { return w.desk.win != nil && w.desk.win.IsFocused() }
+func (w windowsClipboard) after(delay time.Duration, f func()) {
+	post := w.desk.win.Update
+	time.AfterFunc(delay, func() { post(f) })
+}
+
+func (w windowsClipboard) offerFiles(paths []string, seq uint32) { w.desk.offerFiles(paths, seq) }
+
+func (windowsClipboard) write(p clipboardData) error {
+	switch {
+	case p.html != "":
+		return mygo.Clipboard.Write(p.richContent())
+	case p.text != "":
+		return mygo.Clipboard.Write(transfer.TextData(p.text))
+	default:
+		return mygo.Clipboard.WriteImage(p.image)
+	}
+}
+
+func (windowsClipboard) read(allowFiles bool) (clipboardData, []string) {
+	formats := mygo.Clipboard.Formats()
+	if slices.Contains(formats, transfer.FileList) {
+		if allowFiles {
+			if data, err := mygo.Clipboard.Read(transfer.FileList); err == nil {
+				if paths, err := data.Files(); err == nil {
+					return clipboardData{}, paths
+				}
+			}
+		}
+		return clipboardData{fileList: true}, nil
+	}
 	p := clipboardData{text: mygo.Clipboard.ReadText()}
-	if slices.Contains(mygo.Clipboard.Formats(), transfer.HTML) {
+	if slices.Contains(formats, transfer.HTML) {
 		markup := mygo.Clipboard.ReadHTML()
 		if len(markup) <= apple.MaxHTML && utf8.ValidString(markup) && strings.IndexByte(markup, 0) < 0 {
 			p.html = markup
@@ -266,7 +190,7 @@ func readLocalContent() clipboardData {
 	if p.text == "" && p.html == "" {
 		p.image = mygo.Clipboard.ReadImage()
 	}
-	return p
+	return p, nil
 }
 
 func (p clipboardData) richContent() transfer.Data {
@@ -277,184 +201,175 @@ func (p clipboardData) richContent() transfer.Data {
 	return transfer.New(transfer.NewItem(html, transfer.Bytes(transfer.Text, []byte(p.text))))
 }
 
-func (d *desk) clipboardAction(letter uint32) bool {
-	if d.session == nil || !d.session.Encrypted() || !d.win.IsFocused() {
-		return false
+type pasteResult uint8
+
+const (
+	pasteStopped  pasteResult = iota // failed, or handled separately as files
+	pasteNative                      // preserve the existing Mac selection
+	pastePrepared                    // Windows content queued ahead of Command+V
+)
+
+// Only explicit paste may open CF_HDROP. Avoid even requesting that
+// format from a delayed OLE owner during automatic text/image sync.
+func (d *desk) importWindows(explicit bool) pasteResult {
+	seq := d.localClipboard.sequence()
+	if !explicit && (seq == 0 || seq == d.clip.shared) {
+		return pasteNative
 	}
-	seq := win32.ClipboardSequence()
-	now := time.Now()
-	if letter != 'v' {
-		if d.job != nil && d.job.incoming {
-			d.cancelFiles()
+	if source, local := d.sourceSelection(); source != nil {
+		if !explicit {
+			return pasteNative
 		}
-		d.armCopy(true)
-		d.clip.pathnames = letter == copyPathnames
-		return true
-	}
-	// Keep rich formats intact for a copy/paste entirely inside the Mac,
-	// including a paste that beats the pasteboard notification.
-	if d.clip.useMac(now, seq) {
-		return true
-	}
-	// Only a native Explorer selection may start a file upload. A file:
-	// link in a web page or in plain text is never a request to read it.
-	if slices.Contains(mygo.Clipboard.Formats(), transfer.FileList) {
-		for range 2 {
-			data, err := mygo.Clipboard.Read(transfer.FileList)
-			paths, readErr := data.Files()
-			if err != nil || readErr != nil || len(paths) == 0 {
-				break
-			}
-			current := win32.ClipboardSequence()
-			if current != seq {
-				seq = current
-				continue
-			}
-			d.beginFiles(paths, seq, false)
-			return false
+		if local {
+			hint(d.sessionUI, "文件来自这台 Mac，请在 Finder 中直接粘贴。")
+		} else {
+			d.sendFiles(nil, source)
 		}
-		problem(d.sessionUI, "未能读取所选文件，请在资源管理器中重新复制。")
-		return false
+		return pasteStopped
 	}
-	p := readLocalContent()
-	if seq != win32.ClipboardSequence() {
-		seq = win32.ClipboardSequence()
-		p = readLocalContent()
+	p, paths := d.localClipboard.read(explicit)
+	if seq != d.localClipboard.sequence() {
+		problem(d.sessionUI, "Windows 剪贴板内容已更改，请重新粘贴。")
+		return pasteStopped
 	}
-	if !p.valid() || seq != win32.ClipboardSequence() {
-		problem(d.sessionUI, "未发送。支持文件、文件夹、1 MiB 文本、4 MiB HTML 和 12 MiB PNG。")
-		return false
+	if p.fileList && !explicit {
+		return pasteNative
 	}
-	d.clip = clipboardLink{shared: seq, sent: p.hash()}
+	if len(paths) > 0 {
+		if explicit {
+			d.sendFiles(paths, nil)
+		}
+		return pasteStopped
+	}
+	if !p.valid() {
+		if len(p.text) > clipboardTextLimit {
+			problem(d.sessionUI, "未粘贴。文本超过 1 MiB，请分段复制。")
+		} else {
+			problem(d.sessionUI, "未粘贴。请在 Windows 重新复制后再试。")
+		}
+		return pasteStopped
+	}
+	d.resetCopy()
+	d.clip.shared = seq
 	d.session.PreparePaste(p.text, p.html, p.image)
-	return true
+	return pastePrepared
+}
+
+// Treat the current Windows selection as already seen. Content copied
+// before connection or while sync was off requires an explicit paste.
+func (d *desk) baselineClipboard() {
+	if d.autoSync.Peek() {
+		d.clip.shared = d.localClipboard.sequence()
+	}
 }
 
 func (d *desk) bindClipboard(conn *viewer.Session) {
-	files := func(id uint32, paths []string) {
-		if d.session != conn || d.state.Peek() != live || !d.clipSync.Peek() || !conn.Encrypted() || len(paths) == 0 {
-			return
-		}
-		seq := win32.ClipboardSequence()
-		if d.clip.claimFiles(time.Now(), seq, id, d.copyID) {
-			d.beginFiles(paths, seq, true)
-		}
+	d.baselineClipboard()
+	liveConnection := func() bool {
+		return d.session == conn && d.state.Peek() == live && conn.Encrypted()
+	}
+	current := func(id uint32) bool {
+		return liveConnection() && (d.clip.explicit || d.autoSync.Peek()) &&
+			d.clip.accepts(time.Now(), d.localClipboard.sequence(), id, d.copyID)
 	}
 	conn.OnClipboardAnnounced = func(available bool) {
-		if d.session != conn || d.state.Peek() != live || !available || !d.clipSync.Peek() || !conn.Encrypted() {
+		if !available {
 			return
 		}
-		if d.clip.changed(time.Now(), win32.ClipboardSequence(), d.win.IsFocused()) {
-			conn.PullPasteboard(d.copyID)
+		if !current(0) {
+			// A menu or context-menu copy has no keyboard gesture. Respect
+			// the new Mac selection without fetching unsolicited content.
+			if liveConnection() && d.autoSync.Peek() && d.localClipboard.focused() && !time.Now().Before(d.clip.expires) {
+				d.baselineClipboard()
+			}
+			return
 		}
+		d.clip.textVersion++
+		d.clip.announced = true
+		d.clip.recheck = false
+		conn.PullPasteboard(d.copyID)
 	}
 	receive := func(id uint32, p clipboardData) {
-		var paths []string
-		if d.clip.pathnames {
-			paths = finderPaths(p.text)
-			if !d.clip.matches(id, paths) {
-				return
-			}
-		}
-		if d.session != conn || d.state.Peek() != live || !d.clipSync.Peek() || !conn.Encrypted() ||
-			!d.clip.accept(time.Now(), win32.ClipboardSequence(), d.win.IsFocused(), id, d.copyID, p) {
+		if !current(id) || d.clip.pathnames || d.clip.waitingForPath || !p.valid() {
 			return
 		}
-		if d.clip.pathnames {
-
-			seq := d.clip.pendingSeq
-			if d.clip.expected != "" && d.canSendFinderKeys() {
-				sendFinderCopy(conn, false)
-			}
-			d.clip = clipboardLink{shared: seq}
-			d.beginFiles(paths, seq, true)
-			return
-		}
-		var err error
-		if p.html != "" {
-			err = mygo.Clipboard.Write(p.richContent())
-		} else if p.text != "" {
-			err = mygo.Clipboard.Write(transfer.TextData(p.text))
-		} else {
-			err = mygo.Clipboard.WriteImage(p.image)
-		}
-		if err != nil {
+		explicit := d.clip.explicit
+		d.resetCopy()
+		if err := d.localClipboard.write(p); err != nil {
 			problem(d.sessionUI, "Windows 剪贴板暂时不可用，请重新复制。")
 			return
 		}
-		d.clip = clipboardLink{shared: win32.ClipboardSequence()}
+		d.clip.shared = d.localClipboard.sequence()
+		if explicit {
+			success(d.sessionUI, "已复制到 Windows 剪贴板。")
+		}
 	}
-	// Legacy cut text may be just the file name. Give the native
-	// pasteboard reply priority and never let delayed text outlive a copy.
-	textFallback := func(id uint32, p clipboardData) {
-		if d.session != conn || d.state.Peek() != live || !d.clipSync.Peek() || !conn.Encrypted() {
+	// A legacy text push can precede a richer reply with Finder metadata.
+	// Never interpret a path in ordinary text as a request to read a file.
+	textFallback := func(id uint32, text string) {
+		if !current(id) || d.clip.pathnames || d.clip.waitingForPath || text == "" {
 			return
 		}
-		now, seq := time.Now(), win32.ClipboardSequence()
-		if !d.clip.fileGesture() || d.clip.pathnames || !d.clip.active(now, seq) {
-			receive(id, p)
-			return
-		}
-		if id != 0 && id != d.copyID {
-			return
-		}
-		ticket, version := d.copyID, d.clip.textVersion
-		if d.clip.pull(now, seq, d.win.IsFocused()) {
-			conn.PullPasteboard(ticket)
-		}
-		delay := 175 * time.Millisecond
-		if candidateNames(p.text) {
+		delay := 150 * time.Millisecond
+		if candidateNames(text) {
 			delay = 360 * time.Millisecond
-			if !d.clip.announced {
+			if !d.clip.announced && id == 0 {
 				delay = 1200 * time.Millisecond
 			}
 			if !d.clip.recheck {
 				d.clip.recheck = true
 				d.afterCopy(120*time.Millisecond, func() {
-					if d.clip.textVersion == version && !d.clip.pathnames && !d.clip.waitingForPath {
-						conn.PullPasteboard(ticket)
+					if !d.clip.waitingForPath {
+						conn.PullPasteboard(d.copyID)
 					}
 				})
 			}
 		}
+		version := d.clip.textVersion
 		d.afterCopy(delay, func() {
-			if d.clip.textVersion == version && !d.clip.waitingForPath {
-				receive(id, p)
+			if version == d.clip.textVersion {
+				receive(id, clipboardData{text: text})
 			}
 		})
 	}
-	conn.OnClipboard = func(text string) { textFallback(0, clipboardData{text: text}) }
+	conn.OnClipboard = func(text string) { textFallback(0, text) }
 	conn.OnPasteboard = func(id uint32, item apple.Selection) {
+		if !current(id) {
+			return
+		}
+		now, seq := time.Now(), d.localClipboard.sequence()
 		switch {
+		case d.clip.pathnames:
+			restore := d.canSendFinderKeys()
+			if paths := d.clip.claimPathnames(now, seq, id, d.copyID, item); len(paths) > 0 {
+				d.clearFinderHint()
+				if restore {
+					sendCommand(conn, 'c', false)
+				}
+				d.localClipboard.offerFiles(paths, seq)
+			}
 		case len(item.Paths) > 0:
-			files(id, item.Paths)
-		case d.clip.finderItem(item):
-			if d.session == conn && (id == 0 || id == d.copyID) && d.clipSync.Peek() && conn.Encrypted() && d.clip.active(time.Now(), win32.ClipboardSequence()) {
-				d.lookupFinder(item.Text)
+			if d.clip.claimFiles(now, seq, id, d.copyID) {
+				d.localClipboard.offerFiles(item.Paths, seq)
+			} else {
+				d.resetCopy()
 			}
-		case item.FileHint && d.clip.fileGesture() && !d.clip.pathnames:
-			if d.session != conn || d.state.Peek() != live || !d.clipSync.Peek() || !conn.Encrypted() || id != 0 && id != d.copyID {
-				return
-			}
-			now, seq := time.Now(), win32.ClipboardSequence()
-			if !d.clip.active(now, seq) || d.clip.waitingForPath {
+		case item.FileHint || item.FinderIcon:
+			if !d.clip.explicit {
+				d.resetCopy()
 				return
 			}
 			d.clip.waitingForPath = true
-			if d.clip.pull(now, seq, d.win.IsFocused()) || d.clip.menu {
-				conn.PullPasteboard(d.copyID)
-			}
-			if d.clip.menu {
-				problem(d.sessionUI, "Finder 未提供文件路径。请选中文件后按 Win + Alt + C。")
+			if d.clip.finderItem(item) {
+				d.clip.expected = item.Text
+				d.startFinderLookup()
 			}
 		case item.HTML != "":
 			receive(id, clipboardData{text: item.Text, html: item.HTML})
 		case len(item.PNG) > 0:
 			receive(id, clipboardData{image: item.PNG})
 		default:
-			if !d.clip.waitingForPath || d.clip.pathnames {
-				textFallback(id, clipboardData{text: item.Text})
-			}
+			textFallback(id, item.Text)
 		}
 	}
 }

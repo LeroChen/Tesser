@@ -34,6 +34,8 @@ func (d *desk) helpPage() {
 	row(12).Children(func() { roundButton("chevron-left", "返回", d.back); text("使用 Tesser", 26, 600, ink) })
 	segments("帮助主题", tab, []string{"快捷键", "连接与显示", "复制粘贴"})
 	ui.Dynamic(func() {
+		m := d.modifiers.Get()
+		cmd, ctrl := m.key(commandKey), m.key(controlKey)
 		switch tab.Get() {
 		case 0:
 			settingGroup("设备库", func() {
@@ -48,9 +50,9 @@ func (d *desk) helpPage() {
 				ui.Divider()
 				keyGuide("固定或取消固定控制栏", "Ctrl", "Alt", "M")
 				ui.Divider()
-				keyGuide("向终端发送中断", "Ctrl", "Shift", "C")
+				keyGuide("向终端发送中断", ctrl, "C")
 			})
-			text("Win 键对应 Mac 的 Command 键。也可按 Ctrl + Alt + Enter 切换全屏。", 13, 400, mist)
+			text(cmd+" 键对应 Command，可在「设置 → 键盘与快捷键」更改。Ctrl + Alt + Enter 始终切换全屏。", 13, 400, mist)
 		case 1:
 			panel().Style(entrance).Children(func() {
 				guide("devices", "连接 Mac", "在 Mac 的「系统设置 → 通用 → 共享」中开启屏幕共享。在可信网络中核对地址后，使用 Mac 账户登录。连接期间 Mac 屏幕可能息屏。")
@@ -66,14 +68,17 @@ func (d *desk) helpPage() {
 				guide("mouse", "控制栏", "将鼠标移到窗口顶边中央展开控制栏，拖动左侧圆点可移动窗口。在「显示」里可查看性能信息。")
 			})
 		case 2:
+			b := d.clipboardShortcut.Get()
 			panel().Style(entrance).Children(func() {
-				guide("clipboard", "跨设备复制", "在「设置」或会话控制栏中开启剪贴板同步。用 Ctrl + C 复制、Ctrl + X 剪切、Ctrl + V 粘贴。")
+				guide("keyboard", "复制与粘贴", "在 Mac 窗口用 "+cmd+" + C 复制、"+cmd+" + V 粘贴。在 Windows 用 Ctrl + C 和 Ctrl + V。")
 				ui.Divider()
-				guide("clipboard-paste", "Windows 到 Mac", "把文件或文件夹拖进远程窗口，或在 Windows 复制后切回远程窗口按 Ctrl + V。文件会保存在 Mac 的「下载」文件夹。")
+				guide("devices", "复制到 Windows", "在 Mac 选中内容，"+b.instruction("C", "复制到 Windows")+"。看到成功提示后，在 Windows 按 Ctrl + V。复制文件时请保持 Finder 选中项不变。")
 				ui.Divider()
-				guide("devices", "Mac 到 Windows", "在 Finder 中选中文件，右键选择「拷贝」或按 Win + C。看到「已复制」后，切回 Windows 资源管理器，按 Ctrl + V 粘贴。")
+				guide("clipboard-paste", "从 Windows 粘贴", "在 Windows 复制，切回远程窗口，"+b.instruction("V", "从 Windows 粘贴")+"。文件和文件夹会发送到 Mac「下载」，也可直接拖入窗口。")
 				ui.Divider()
-				guide("info", "只能粘贴文件名？", "回到 Finder，重新选中文件，按 Win + Alt + C 拷贝路径。等待传输完成后，再到 Windows 粘贴。")
+				guide("clipboard", "自动同步文本和图片", "默认开启。Mac 快捷键复制的文本和图片可在 Windows 粘贴。按 Mac 粘贴快捷键时才读取 Windows 新复制的内容。文件需手动传输。")
+				ui.Divider()
+				guide("keyboard", "自定义键位", "在「设置 → 键盘与快捷键」分别调整 Mac 修饰键和跨设备快捷键。与其他软件冲突时，可换一组或选择「仅用菜单」。")
 			})
 		}
 	})

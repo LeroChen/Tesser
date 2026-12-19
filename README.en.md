@@ -5,7 +5,7 @@
 <p align="center"><strong>One Windows desktop. A window for each Mac.</strong></p>
 <p align="center">
   <a href="https://github.com/LeroChen/Tesser/actions/workflows/windows.yml"><img alt="Windows build and tests" src="https://github.com/LeroChen/Tesser/actions/workflows/windows.yml/badge.svg?branch=main"></a>
-  <a href="CHANGELOG.md"><img alt="Version" src="https://img.shields.io/badge/version-0.0.1-2563eb"></a>
+  <a href="CHANGELOG.md"><img alt="Version" src="https://img.shields.io/badge/version-0.0.2-2563eb"></a>
   <a href="go.mod"><img alt="Go 1.27" src="https://img.shields.io/badge/Go-1.27-087990?logo=go&amp;logoColor=white"></a>
   <a href="LICENSE"><img alt="GPL license" src="https://img.shields.io/badge/license-GPL-6255ae"></a>
 </p>
@@ -69,18 +69,25 @@ Move the pointer to the top center to reveal the toolbar. Use the pin to keep it
 | --- | --- |
 | Toggle fullscreen | <kbd>F11</kbd> or <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Enter</kbd> |
 | Toggle toolbar | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>M</kbd> |
-| Copy, cut, paste | <kbd>Ctrl</kbd> + <kbd>C</kbd> / <kbd>X</kbd> / <kbd>V</kbd>. The Windows key maps to Command. |
-| Send Control+C to a terminal | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>C</kbd> |
+| Copy, cut, paste on the Mac | <kbd>Win</kbd> + <kbd>C</kbd> / <kbd>X</kbd> / <kbd>V</kbd>. The Windows key maps to Command. |
+| Copy, cut, paste in Windows | <kbd>Ctrl</kbd> + <kbd>C</kbd> / <kbd>X</kbd> / <kbd>V</kbd> |
+| Copy to Windows | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>C</kbd> in the Mac window, then paste in Windows |
+| Paste from Windows | Copy in Windows, then press <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>V</kbd> in the Mac window |
+| Send Control+C to a terminal | <kbd>Ctrl</kbd> + <kbd>C</kbd> |
 | Search or add a device | <kbd>Ctrl</kbd> + <kbd>F</kbd> or <kbd>Ctrl</kbd> + <kbd>N</kbd> |
 
-Files sent to the Mac go to the account’s Downloads folder. If Finder only copies names, keep the items selected and press <kbd>Win</kbd> + <kbd>Alt</kbd> + <kbd>C</kbd>. Wait for **已复制** before pasting into Explorer. File transfers always copy the source items.
+These are the defaults. In **设置 → 键盘与快捷键**, assign Win, Alt or Ctrl to Command, Option and Control. The preview shows the resulting paste shortcuts. Changes apply to all Mac sessions.
+
+Text, HTML and image sync is on by default. Mac copy shortcuts update the Windows clipboard. The Mac paste shortcut imports new Windows content. Use **剪贴板** to turn sync off or transfer files manually. Under **设置 → 键盘与快捷键 → 跨设备快捷键**, pair C and V with Ctrl+Alt, Ctrl+Shift or Ctrl+Alt+Shift. Choose **仅用菜单** for menu-only access. Keep Finder items selected until **可在 Windows 粘贴** appears, then paste in Explorer. Files sent to the Mac go to Downloads. File transfers always copy the source items.
 
 <details>
 <summary><strong>Default settings</strong></summary>
 
-Library settings apply to new sessions. Changes made through the toolbar apply only to the current window. Screenshots use simulated devices and sessions.
+Display, mouse and clipboard defaults apply to new sessions. Each Mac can override resolution and full screen separately on its connection page. Select **恢复默认设置** to resume using the defaults. Changes made through the toolbar apply only to the current window. Screenshots use simulated devices and sessions.
 
-![Display, mouse and clipboard settings](docs/images/settings.png)
+![Display, input and clipboard settings](docs/images/settings.png)
+
+![Assign Windows keys to Command, Option and Control](docs/images/keyboard.png)
 
 </details>
 

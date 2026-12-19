@@ -29,6 +29,8 @@ func (d *desk) back() {
 		return
 	}
 	switch d.page.Peek() {
+	case "keyboard":
+		d.page.Set("settings")
 	case "edit":
 		if d.fromLibrary || d.remoteFor(d.current.Peek()) != nil {
 			d.clearError()
@@ -63,6 +65,8 @@ func (d *desk) homeView() {
 					d.deviceLibrary()
 				case "settings":
 					pageContent(704, d.settingsPage)
+				case "keyboard":
+					pageContent(704, d.keyboardPage)
 				case "help":
 					pageContent(704, d.helpPage)
 				case "connect":
@@ -234,8 +238,10 @@ func sessionStatus(active *desk) {
 	ui.Dynamic(func() {
 		if active.state.Get() == live {
 			c := tone("#137449", "#83dead")
-			ui.Box().Style(s.Size(7), s.Background(c), s.Radius(4))
-			text("已连接", 12, 500, c)
+			row(5).Style(s.Padding(3, 8), s.Radius(11), s.Background(tone("#e1f5eb", "#153d32"))).Children(func() {
+				ui.Box().Style(s.Size(7), s.Background(c), s.Radius(4))
+				text("已连接", 12, 600, c)
+			})
 		} else if active.state.Get() == signIn {
 			ui.Box().Style(s.Size(7), s.Background(mist), s.Radius(4))
 			text("等待登录", 12, 500, mist)

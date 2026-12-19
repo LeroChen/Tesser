@@ -72,6 +72,37 @@ func TestFloatingWindow(t *testing.T) {
 	}
 }
 
+func TestSmallSessionLayout(t *testing.T) {
+	d := newDesk("", sample())
+	d.state.Set(waiting)
+	d.full.Set(false)
+	d.notice.Set("正在准备高性能桌面  ·  3840 × 2160")
+	tt := ui.NewTester(d.view, 364, 180)
+	defer tt.Close()
+	snap(t, tt, "review-waiting")
+	for _, label := range []string{"连接进度", "取消连接"} {
+		r, ok := tt.Find(label)
+		if !ok || r.Y < 0 || r.Y+r.H > 180 {
+			t.Fatal("waiting control clipped", label, r)
+		}
+	}
+	d.state.Set(live)
+	d.toolbar.Set(true)
+	d.transferNote.Set("从 Mac 接收  ·  61%  ·  1803.2 MB")
+	d.transferRate.Set("  ·  115.2 MB/s")
+	d.transferProgress.Set(.61)
+	tt.Frame()
+	hint(d.sessionUI, "上一条提示")
+	problem(d.sessionUI, "未收到可复制的内容，请保持选中并重试。")
+	snap(t, tt, "review-small")
+	top, a := tt.Find("断开")
+	note, b := tt.Find("未收到可复制的内容，请保持选中并重试。")
+	bottom, c := tt.Find("取消传输")
+	if !a || !b || !c || top.Y+top.H >= note.Y || note.Y+note.H >= bottom.Y || bottom.Y+bottom.H > 180 || tt.HasText("上一条提示") {
+		t.Fatal("overlapping controls", top, note, bottom, tt.Texts())
+	}
+}
+
 func TestDropFilesOnly(t *testing.T) {
 	d := newDesk("", sample())
 	d.state.Set(live)

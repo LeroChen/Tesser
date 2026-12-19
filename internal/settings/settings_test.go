@@ -59,3 +59,26 @@ func TestSettingsSnapshot(t *testing.T) {
 		t.Fatal("damaged file overwritten")
 	}
 }
+
+func TestClipboardDefaultsAndMigration(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	for _, tc := range []struct {
+		json string
+		want bool
+	}{
+		{`{}`, true},
+		{`{"SendClipboard":true,"AcceptClipboard":true}`, true},
+		{`{"SendClipboard":false,"AcceptClipboard":true}`, false},
+		{`{"AcceptClipboard":false}`, false},
+		{`{"AutoSyncClipboard":false}`, false},
+		{`{"AutoSyncClipboard":true,"AcceptClipboard":false}`, true},
+	} {
+		if err := os.WriteFile(path, []byte(tc.json), 0600); err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := Load(path)
+		if err != nil || cfg.AutoSyncClipboard != tc.want {
+			t.Fatalf("config %s: sync=%t, err=%v", tc.json, cfg.AutoSyncClipboard, err)
+		}
+	}
+}

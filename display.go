@@ -19,6 +19,8 @@ type displayState struct {
 	dynamic                 bool
 	requested               image.Point
 	density                 int
+	confirmedDensity        int
+	confirmedMode           string
 	resizeTimer, statsTimer *time.Timer
 	resizeID                uint64
 	resizeFastUntil         time.Time
@@ -63,12 +65,55 @@ func displayTitles() []string {
 }
 
 func (d *desk) prepareDisplay() {
+	d.confirmedMode, d.confirmedDensity = "", 0
 	choice := displayChoice(d.resolution.Peek())
 	d.dynamic = choice.title == windowMode
 	d.requested, d.density = d.screen()
 	if !d.dynamic {
 		d.requested = choice.pixels
 	}
+}
+
+// The media frame is authoritative. Never infer a successful resize from
+// the request alone: macOS may reject it while the old frame is visible.
+func (d *desk) confirmDisplay(p image.Point) {
+	if p == d.requested {
+		d.confirmedDensity = d.density
+		d.confirmedMode = d.resolution.Peek()
+	} else {
+		d.confirmedMode = ""
+	}
+}
+
+func (d *desk) fixedFrameMode() string {
+	p := d.framePixels
+	if p == (image.Point{}) {
+		return originalMode
+	}
+	if d.confirmedMode != "" && d.confirmedMode != windowMode {
+		return d.confirmedMode
+	}
+	if d.session != nil && p == rfb.OriginalDisplaySize(d.session.OriginalSize) {
+		return originalMode
+	}
+	for _, opt := range displayChoices {
+		if opt.pixels == p {
+			return opt.title
+		}
+	}
+	return fmt.Sprintf("当前画面   %d × %d", p.X, p.Y)
+}
+
+func (d *desk) resizeRefused() {
+	d.cancelResize()
+	d.dynamic = false
+	d.requested = image.Point{} // even a density-only change can be retried
+	if d.confirmedDensity != 0 {
+		d.density = d.confirmedDensity
+	}
+	d.resolution.Set(d.fixedFrameMode())
+	d.alignWindow()
+	problem(d.sessionUI, "Mac 未接受分辨率更改，已保留当前画面。可在「显示」中重试。")
 }
 
 func (d *desk) cancelResize() {
@@ -99,6 +144,8 @@ func (d *desk) selectDisplay(opt displayOption) {
 	}
 	if d.changeDisplay(p, d.density) {
 		d.session.SetDesktopSize(p.X, p.Y, d.density)
+	} else if p == d.framePixels {
+		d.confirmDisplay(p)
 	}
 }
 
@@ -107,13 +154,17 @@ func (d *desk) displayMenu(m *ui.Menu) {
 		m.Item("打开设备库").OnClick(d.showDevices)
 		m.Separator()
 	}
+	selected := d.resolution.Peek()
+	if displayChoice(selected).title != selected {
+		m.Item(selected).Radio(true).Disabled(true)
+	}
 	for _, opt := range displayChoices {
 		title := opt.title
 		if opt.title == originalMode && d.session != nil {
 			p := rfb.OriginalDisplaySize(d.session.OriginalSize)
 			title = fmt.Sprintf("%s   %d × %d", title, p.X, p.Y)
 		}
-		m.Item(title).Radio(opt.title == d.resolution.Peek()).OnClick(func() { d.selectDisplay(opt) })
+		m.Item(title).Radio(opt.title == selected).OnClick(func() { d.selectDisplay(opt) })
 	}
 	m.Separator()
 	m.Item("显示性能信息").Checked(d.showStats.Peek()).OnClick(func() {
@@ -252,6 +303,9 @@ func (d *desk) queueResize(delay time.Duration) {
 func (d *desk) changeDisplay(pt image.Point, den int) bool {
 	if den == 0 || pt.X <= 0 || pt.Y <= 0 || pt == d.requested && den == d.density {
 		return false
+	}
+	if d.confirmedDensity == 0 && d.framePixels != (image.Point{}) {
+		d.confirmedDensity = d.density
 	}
 	d.requested, d.density = pt, den
 	return true

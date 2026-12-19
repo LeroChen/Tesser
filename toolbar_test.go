@@ -100,7 +100,7 @@ func TestSessionShortcuts(t *testing.T) {
 	d.key(f11)
 	f11.Up = false
 	d.key(f11)
-	if !d.full.Peek() || len(d.clipKeys.held) != 0 {
+	if !d.full.Peek() || len(d.held) != 0 {
 		t.Fatal("second F11 failed or leaked to Mac")
 	}
 	d.release()
@@ -110,7 +110,7 @@ func TestSessionShortcuts(t *testing.T) {
 	shift := keymap.WinKey{VK: keymap.VK_SHIFT, Scan: 0x2a}
 	d.key(shift)
 	d.key(f11)
-	if len(d.clipKeys.held) != 2 || !d.full.Peek() {
+	if len(d.held) != 2 || !d.full.Peek() {
 		t.Fatal("modified F11 intercepted")
 	}
 	shift.Up = true
@@ -128,11 +128,11 @@ func TestSessionShortcuts(t *testing.T) {
 		{Code: 50, KeySym: keymap.XK_m, Down: true},
 		{Code: 50, KeySym: keymap.XK_m},
 	})
-	if d.full.Peek() || !d.toolbar.Peek() || len(d.clipKeys.held) != 2 {
+	if d.full.Peek() || !d.toolbar.Peek() || len(d.held) != 2 {
 		t.Fatal("Ctrl+Alt shortcuts failed")
 	}
 	d.sendKeys([]keymap.Event{{Code: 20, KeySym: keymap.XK_t, Down: true}})
-	if len(d.clipKeys.held) != 3 {
+	if len(d.held) != 3 {
 		t.Fatal("unexpected capture of Ctrl+Alt+T")
 	}
 }

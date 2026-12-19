@@ -191,6 +191,11 @@ func (c *Client) rect(rect image.Rectangle, code int32) error {
 		if code == -308 {
 			n := r.u8()
 			r.skip(3 + int64(n)*16)
+			// ExtendedDesktopSize uses x=1 for our request and y for
+			// its status. On failure the rectangle is not a new layout.
+			if r.err == nil && rect.Min.X == 1 && rect.Min.Y != 0 {
+				return c.rejectDisplay(rect.Min.Y)
+			}
 		}
 		if r.err == nil {
 			return c.layout(rect.Dx(), rect.Dy(), 0)

@@ -8,22 +8,43 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func success(ctx *ui.Context, message string) {
-	if ctx != nil {
-		ctx.AddToast(ui.Toast{ID: message, Title: message, Type: "success", Timeout: 4 * time.Second})
+const compactOverlayHeight = 280
+
+const finderProgressID = "finder-lookup"
+
+func (d *desk) showFinderHint() {
+	if d.sessionUI != nil && d.sessionUI.Size().Peek().Height >= compactOverlayHeight {
+		d.sessionUI.AddToast(ui.Toast{ID: finderProgressID, Title: "正在获取 Finder 文件路径…", Type: "info", Timeout: 3 * time.Second})
 	}
+}
+
+func (d *desk) clearFinderHint() {
+	if d.sessionUI != nil {
+		d.sessionUI.CloseToast(finderProgressID)
+	}
+}
+
+func feedbackToast(ctx *ui.Context, kind, message string, duration time.Duration) {
+	if ctx == nil {
+		return
+	}
+	id := message
+	if ctx.Size().Peek().Height < compactOverlayHeight {
+		id = "compact-status"
+	}
+	ctx.AddToast(ui.Toast{ID: id, Title: message, Type: kind, Timeout: duration})
+}
+
+func success(ctx *ui.Context, message string) {
+	feedbackToast(ctx, "success", message, 2500*time.Millisecond)
 }
 
 func hint(ctx *ui.Context, message string) {
-	if ctx != nil {
-		ctx.AddToast(ui.Toast{ID: message, Title: message, Type: "info", Timeout: 5 * time.Second})
-	}
+	feedbackToast(ctx, "info", message, 4*time.Second)
 }
 
 func problem(ctx *ui.Context, message string) {
-	if ctx != nil {
-		ctx.AddToast(ui.Toast{ID: message, Title: message, Type: "error", Timeout: 8 * time.Second})
-	}
+	feedbackToast(ctx, "error", message, 8*time.Second)
 }
 
 func toastAction(ctx *ui.Context, kind, message, action string, run func()) {
@@ -40,9 +61,13 @@ func alert(message *ui.Signal[string]) {
 }
 
 func (d *desk) notifications() {
+	size := ui.Current().Size()
 	ui.ToastViewportBase(func(v ui.Element) {
 		v.Style(s.AlignSelf(s.Center), s.Align(s.Center), s.Gap(8), s.MaxWidth(s.Percent(94)), s.MarginTop(s.AutoMargin), s.MarginBottom(func() float32 {
 			if d.transferNote.Get() != "" {
+				if size.Get().Height < compactOverlayHeight {
+					return 56
+				}
 				return 92
 			}
 			return 22
@@ -59,7 +84,7 @@ func (d *desk) notifications() {
 			glyph("info", 18, accent)
 		}
 		if t.Description == "" {
-			text(t.Title, 14, 400, ink).Style(s.MinWidth(0))
+			text(t.Title, 14, 400, ink).Style(s.MinWidth(0), s.MaxLines(2)).Tooltip(t.Title)
 		} else {
 			ui.Column().Style(s.MinWidth(0), s.Gap(3), s.Padding(3, 0)).Children(func() {
 				text(t.Title, 14, 600, ink)

@@ -218,14 +218,11 @@ func (d *desk) pointer(ev ui.PointerEvent) {
 			d.buttons &^= bit
 		} else {
 			d.buttons |= bit
-			d.clip.interrupted = true
-			if d.win != nil && d.clipSync.Peek() {
-				switch bit {
-				case 4:
-					d.clip.contextMenu(time.Now())
-				case 1:
-					d.armCopy(false)
-				}
+			d.interruptCopy()
+			// A new mouse selection supersedes an unfinished native copy
+			// whose Windows generation has already changed.
+			if !d.clip.explicit && !d.clip.expires.IsZero() && d.clip.seq != d.localClipboard.sequence() {
+				d.resetCopy()
 			}
 		}
 	default:

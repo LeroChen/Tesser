@@ -44,10 +44,10 @@ func TestSessionLibrary(t *testing.T) {
 	}
 	one.resolution.Set(windowMode)
 	one.full.Set(false)
-	one.clipSync.Set(false)
+	one.autoSync.Set(false)
 	one.showStats.Set(true)
 	one.save()
-	if root.resolution.Peek() == windowMode || two.resolution.Peek() == windowMode || !two.full.Peek() || !two.clipSync.Peek() || two.showStats.Peek() {
+	if root.resolution.Peek() == windowMode || two.resolution.Peek() == windowMode || !two.full.Peek() || !two.autoSync.Peek() || two.showStats.Peek() {
 		t.Fatal("cross-window preference leak")
 	}
 	root.record(b, "test-two", true, "dummy-two")
@@ -184,7 +184,7 @@ func TestConcurrentLoopbackSessions(t *testing.T) {
 	one.view.clip.arm(time.Now(), 1, true)
 	g.focus(two.view)
 	expect(one, keymap.XK_F1, false)
-	if one.view.clip.fileGesture() || one.view.key(key) || !two.view.key(key) {
+	if one.view.clip.explicit || one.view.key(key) || !two.view.key(key) {
 		t.Fatal("second routing or stale clipboard")
 	}
 	expect(two, keymap.XK_F1, true)

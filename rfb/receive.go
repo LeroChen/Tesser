@@ -15,7 +15,7 @@ import (
 
 // ReceiveTree writes exclusively inside a fresh private staging directory.
 // Paths are exposed to Explorer only after every selected root has finished.
-func (c *Client) ReceiveTree(ctx context.Context, src, dest string, budget *fileclip.ReceiveBudget, report func(int64)) ([]string, error) {
+func (c *Client) ReceiveTree(ctx context.Context, src, dest string, budget *fileclip.ReceiveBudget, report fileclip.Progress) ([]string, error) {
 	if budget == nil {
 		return nil, fileclip.ErrLimit
 	}
@@ -37,7 +37,7 @@ func (c *Client) ReceiveTree(ctx context.Context, src, dest string, budget *file
 				return err
 			}
 			if report != nil {
-				report(r.bytes)
+				report(r.bytes, r.total)
 			}
 			if done {
 				return nil
@@ -57,7 +57,7 @@ type receiver struct {
 	count, folders         int
 	declared               bool
 	wantFiles, wantFolders uint64
-	bytes, left            int64
+	bytes, left, total     int64
 	file                   *os.File
 	modified               time.Time
 	current                string
@@ -154,6 +154,7 @@ func (r *receiver) consume(frame []byte) (bool, error) {
 			return false, errFileFrame
 		}
 		r.declared = true
+		r.total = int64(be.Uint64(p[8:]))
 		r.wantFiles, r.wantFolders = be.Uint64(p[24:]), be.Uint64(p[40:])
 		if !r.budget.Fits(r.wantFiles, r.wantFolders) {
 			return false, fileclip.ErrLimit

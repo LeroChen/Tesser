@@ -3,6 +3,7 @@ package main
 
 import (
 	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"slices"
 	"strings"
@@ -54,11 +55,22 @@ func (d *desk) initProfiles(cfg settings.Config) {
 		cfg.Computers = map[string]settings.Computer{}
 	}
 	seen := make(map[string]bool)
+	ids := make(map[string]bool)
 	cfg.Servers = slices.DeleteFunc(cfg.Servers, func(host string) bool {
 		if seen[host] || !validHost(host) {
 			return true
 		}
 		seen[host] = true
+		c := cfg.Computers[host]
+		if c.ID == "" {
+			// Preserve existing Start menu links on the first load.
+			c.ID = legacyDeviceID(host)
+		}
+		if raw, err := hex.DecodeString(c.ID); err != nil || len(raw) != 16 || ids[c.ID] {
+			c.ID = newDeviceID()
+		}
+		ids[c.ID] = true
+		cfg.Computers[host] = c
 		return false
 	})
 	order := "最近使用"
@@ -145,6 +157,10 @@ func (d *desk) commitDevice() {
 		old = d.current.Peek()
 	}
 	key := endpoint(h)
+	if old != "" && key == endpoint(old) {
+		// Keep the original spelling and its credential-manager key.
+		h = old
+	}
 	if old != h && slices.ContainsFunc(d.cfg.Servers, func(existing string) bool { return existing != old && endpoint(existing) == key }) {
 		d.notice.Set("这台 Mac 已在设备列表中。")
 		return
@@ -154,6 +170,9 @@ func (d *desk) commitDevice() {
 		return
 	}
 	c := d.cfg.Computers[old]
+	if old == "" {
+		c = settings.Computer{ID: newDeviceID()}
+	}
 	if old != "" && old != h && d.remoteFor(old) != nil {
 		d.notice.Set("请在断开这台 Mac 后更改地址。")
 		return
@@ -165,7 +184,7 @@ func (d *desk) commitDevice() {
 		}
 		d.cfg.RemoveServer(old)
 		delete(d.photos, old)
-		c = settings.Computer{Favorite: c.Favorite}
+		c = settings.Computer{ID: c.ID, Favorite: c.Favorite, Display: c.Display}
 	}
 	c.Cover = d.draftCover.Peek()
 	c.CoverJPEG = ""
@@ -274,7 +293,9 @@ func (d *desk) save() {
 	d.cfg.Stats = d.showStats.Peek()
 	d.cfg.AutoUpdate = d.updates.auto.Peek()
 	d.cfg.ScrollSpeed = max(0, slices.Index(wheelLabels, d.wheelSpeed.Peek()))
-	d.cfg.AcceptClipboard, d.cfg.SendClipboard = d.clipSync.Peek(), d.clipSync.Peek()
+	d.cfg.ModifierKeys = d.modifiers.Peek().config()
+	d.cfg.ClipboardShortcut = d.clipboardShortcut.Peek().id
+	d.cfg.AutoSyncClipboard = d.autoSync.Peek()
 	const failedSave = "无法保存本地设置，请检查磁盘空间和写入权限。"
 	if d.cfg.Save(d.path) != nil {
 		d.persistError = failedSave

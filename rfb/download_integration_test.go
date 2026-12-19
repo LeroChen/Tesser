@@ -86,8 +86,8 @@ func TestEncryptedFolderDownload(t *testing.T) {
 		}
 		readDone <- nil
 	}()
-	var received int64
-	batch, err := fileclip.Download(ctx, c, t.TempDir(), []string{source}, func(n, _ int64) { received = n })
+	var received, total int64
+	batch, err := fileclip.Download(ctx, c, t.TempDir(), []string{source}, func(n, size int64) { received, total = n, size })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,8 +98,8 @@ func TestEncryptedFolderDownload(t *testing.T) {
 	if err := <-readDone; err != nil {
 		t.Fatal(err)
 	}
-	if received != tree.Bytes || len(batch.Paths) != 1 || filepath.Base(batch.Paths[0]) != "文件夹" {
-		t.Fatal(received, batch.Paths)
+	if received != tree.Bytes || total != tree.Bytes || len(batch.Paths) != 1 || filepath.Base(batch.Paths[0]) != "文件夹" {
+		t.Fatal(received, total, batch.Paths)
 	}
 	for i, expected := range content {
 		got, err := os.ReadFile(filepath.Join(batch.Paths[0], tree.Entries[i+1].Name))

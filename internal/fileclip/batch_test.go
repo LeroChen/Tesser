@@ -16,7 +16,7 @@ type testChannel struct {
 	tree          Tree
 }
 
-func (c *testChannel) ReceiveTree(ctx context.Context, src, dest string, budget *ReceiveBudget, report func(int64)) ([]string, error) {
+func (c *testChannel) ReceiveTree(ctx context.Context, src, dest string, budget *ReceiveBudget, report Progress) ([]string, error) {
 	if err := budget.Take(true); err != nil {
 		return nil, err
 	}
@@ -28,7 +28,7 @@ func (c *testChannel) ReceiveTree(ctx context.Context, src, dest string, budget 
 	if c.reads == c.failAt {
 		return nil, ErrChanged
 	}
-	report(int64(len(src)))
+	report(int64(len(src)), int64(len(src)))
 	return []string{p}, ctx.Err()
 }
 func (c *testChannel) SendTree(ctx context.Context, tree Tree, dest string, report func(int64)) error {
@@ -50,6 +50,29 @@ func TestReceiveBudget(t *testing.T) {
 	left := uint64(MaxItems - MaxSelection - 1)
 	if !b.Fits(left-1, 1) || b.Fits(left, 1) || b.Fits(^uint64(0), 2) {
 		t.Fatal("incorrect remaining capacity")
+	}
+}
+
+func TestDownloadBeforeAndDuringTransfer(t *testing.T) {
+	base := t.TempDir()
+	c := new(testChannel)
+	if _, err := Download(t.Context(), c, base, []string{"/valid", "../invalid"}, nil); err != ErrName || c.reads != 0 {
+		t.Fatal("invalid selection fetched data", err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	paths := []string{"/one", "/two"}
+	_, err := Download(ctx, c, base, paths, func(n, total int64) {
+		if n != int64(len(paths[0])) || total != 0 {
+			t.Fatal("incorrect multi-root progress", n, total)
+		}
+		cancel()
+	})
+	if !errors.Is(err, context.Canceled) || c.reads != 1 {
+		t.Fatal("canceled batch continued", err, c.reads)
+	}
+	if list, err := os.ReadDir(base); err != nil || len(list) != 0 {
+		t.Fatal("partial batch leaked", err)
 	}
 }
 

@@ -5,7 +5,7 @@
 <p align="center"><strong>在 Windows 上，用独立窗口控制每一台 Mac。</strong></p>
 <p align="center">
   <a href="https://github.com/LeroChen/Tesser/actions/workflows/windows.yml"><img alt="Windows 构建与测试" src="https://github.com/LeroChen/Tesser/actions/workflows/windows.yml/badge.svg?branch=main"></a>
-  <a href="CHANGELOG.md"><img alt="版本" src="https://img.shields.io/badge/version-0.0.1-2563eb"></a>
+  <a href="CHANGELOG.md"><img alt="版本" src="https://img.shields.io/badge/version-0.0.2-2563eb"></a>
   <a href="go.mod"><img alt="Go 1.27" src="https://img.shields.io/badge/Go-1.27-087990?logo=go&amp;logoColor=white"></a>
   <a href="LICENSE"><img alt="许可证 GPL" src="https://img.shields.io/badge/license-GPL-6255ae"></a>
 </p>
@@ -31,7 +31,7 @@ Tesser 是一款 Windows x64 客户端，直接连接 macOS 自带的高性能�
 | 同时使用多台 Mac | 每台 Mac 独立成窗。再次打开同一个地址和端口会切回原窗口，关闭设备库也能继续工作。 |
 | 保持桌面布局 | 选择「原始分辨率」或固定为 1080p、1440p、4K。拖动窗口时只缩放画面。 |
 | 让 Mac 适应窗口 | 选择「跟随窗口」。松开窗口边框后，Tesser 会请求新的虚拟屏幕尺寸。 |
-| 跨系统复制 | 用熟悉的复制、粘贴快捷键传递纯文本、HTML、PNG、文件和文件夹。也可以把文件直接拖进远程窗口。 |
+| 跨系统复制 | 用控制栏「剪贴板」菜单或专用快捷键传递纯文本、HTML、PNG、文件和文件夹。也可以把文件直接拖进远程窗口。 |
 | 播放声音、查看性能 | 安装时联网获取 AAC 音频组件。在控制栏的「显示」中打开性能信息，查看帧率、解码格式和音频状态。 |
 
 ## 快速开始
@@ -80,16 +80,23 @@ Set-Location Tesser
 | --- | --- |
 | 切换全屏 | <kbd>F11</kbd> 或 <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Enter</kbd> |
 | 展开或收起控制栏 | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>M</kbd> |
-| 复制、剪切、粘贴 | <kbd>Ctrl</kbd> + <kbd>C</kbd> / <kbd>X</kbd> / <kbd>V</kbd>，也可以用 <kbd>Win</kbd> 对应 Mac 的 Command |
-| 向终端发送 Control+C | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>C</kbd> |
+| 在 Mac 窗口复制、剪切、粘贴 | <kbd>Win</kbd> + <kbd>C</kbd> / <kbd>X</kbd> / <kbd>V</kbd>，对应 Mac 的 Command 组合键 |
+| 在 Windows 复制、剪切、粘贴 | <kbd>Ctrl</kbd> + <kbd>C</kbd> / <kbd>X</kbd> / <kbd>V</kbd> |
+| 从 Mac 复制到 Windows | 在 Mac 窗口按 <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>C</kbd>，到 Windows 按 <kbd>Ctrl</kbd> + <kbd>V</kbd> |
+| 从 Windows 粘贴到 Mac | 在 Windows 复制，到 Mac 窗口按 <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>V</kbd> |
+| 向终端发送 Control+C | <kbd>Ctrl</kbd> + <kbd>C</kbd> |
 | 搜索设备、添加 Mac | <kbd>Ctrl</kbd> + <kbd>F</kbd>、<kbd>Ctrl</kbd> + <kbd>N</kbd> |
 
+以上为默认键位。进入「设置 → 键盘与快捷键」，可以为 Command、Option 和 Control 分配 Win、Alt 或 Ctrl，并预览当前的粘贴快捷键。更改适用于所有 Mac 会话。同一页的「跨设备快捷键」可选 Ctrl+Alt、Ctrl+Shift、Ctrl+Alt+Shift 或「仅用菜单」，复制和粘贴成对切换。
+
 <details>
-<summary><strong>查看显示、鼠标和剪贴板设置</strong></summary>
+<summary><strong>查看显示、输入和剪贴板设置</strong></summary>
 
-设备库里的设置用于新连接。会话控制栏里的更改仅影响当前窗口。下图和设备库截图由界面测试使用模拟数据生成。
+「设置」为新连接提供默认值。在连接页调整分辨率或全屏时，只会记住这台 Mac 的选择。点击「恢复默认设置」可重新跟随全局设置。会话控制栏里的更改仅影响当前窗口。下图和设备库截图由界面测试使用模拟数据生成。
 
-![Tesser 设置，包括分辨率、滚轮速度和剪贴板同步](docs/images/settings.png)
+![Tesser 设置，包括分辨率、滚轮速度、自动同步文本和图片以及 键盘与快捷键](docs/images/settings.png)
+
+![为 Command、Option 和 Control 选择 Windows 键位](docs/images/keyboard.png)
 
 </details>
 
@@ -97,7 +104,7 @@ Set-Location Tesser
 
 **从 Windows 粘贴的文件在哪里？** 文件会复制到登录账户的「下载」目录，保留文件夹结构。文件传输不会删除源文件。
 
-**Finder 拷贝后只能粘贴文件名？** 保持文件选中，在远程窗口按 <kbd>Win</kbd> + <kbd>Alt</kbd> + <kbd>C</kbd>，等提示「已复制」再到资源管理器粘贴。详见[文件传输](docs/usage.md#文件传输)。
+**复制会自动传到另一台电脑吗？** 默认同步文本、富文本和图片。用 Mac 快捷键复制会更新 Windows 剪贴板，按 Mac 粘贴快捷键时才读取 Windows 新复制的内容。可在「剪贴板」菜单关闭。复制文件到 Windows 时，在 Finder 选中后按 Ctrl+Alt+C，保持选中直到提示「可在 Windows 粘贴」。详见[文件传输](docs/usage.md#文件传输)。
 
 **能连接普通 VNC 或 Windows 远程桌面吗？** Tesser 仅支持 Mac 高性能屏幕共享。当前最高请求 3840 × 2160，实际帧率受 Mac、网络和 Windows 解码能力影响。
 

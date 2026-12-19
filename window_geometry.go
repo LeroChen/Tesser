@@ -30,11 +30,15 @@ func fittedWindow(cur, work mygo.Rectangle, p image.Point) mygo.Rectangle {
 }
 
 func (d *desk) observeFrameSize(p image.Point) {
-	if p == d.framePixels || min(p.X, p.Y) <= 0 || d.win == nil {
+	if p == d.framePixels || min(p.X, p.Y) <= 0 {
 		return
 	}
+	d.confirmDisplay(p)
 	d.framePixels = p
 	w := d.win
+	if w == nil {
+		return
+	}
 	w.SetMinimumSize(364, 180)
 	w.SetAspectRatio(float64(p.X) / float64(p.Y))
 	d.alignWindow()

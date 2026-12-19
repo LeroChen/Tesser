@@ -84,6 +84,72 @@ func TestProfiles(t *testing.T) {
 	}
 }
 
+func TestAddressIdentityAndCredentialBoundary(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	d := newDesk(path, sample())
+	v := testVault{}
+	d.store = v
+	h := d.current.Peek()
+	shortcut := connectArgs(h)
+	d.record(h, "alex", true, "test-only")
+	d.edit(h)
+	d.draftHost.Set("MAC-MINI.local:5900")
+	d.commitDevice()
+	if len(v) != 1 || !d.savedFor(h, "alex") || d.resolveLaunch(shortcut) != h {
+		t.Fatal("equivalent edit broke login or shortcut")
+	}
+	d.edit(h)
+	d.draftHost.Set("new.local")
+	d.commitDevice()
+	if len(v) != 0 || d.remember.Peek() || d.user.Peek() != "" {
+		t.Fatal("credentials followed a new endpoint")
+	}
+	d.edit("")
+	d.draftHost.Set(h)
+	d.commitDevice()
+	restored := newDesk(path, savedConfig(t, path))
+	if restored.resolveLaunch(shortcut) != "new.local" || restored.cfg.Computers[h].ID == shortcut[1] {
+		t.Fatal("reusing an old address hijacked a shortcut")
+	}
+}
+
+func TestPerDeviceDisplayPreferences(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	d := newDesk(path, sample())
+	a, b := d.cfg.Servers[0], d.cfg.Servers[1]
+	d.pick(a)
+	tt := ui.NewTester(d.view, 1056, 692)
+	defer tt.Close()
+	tt.Frame()
+	pressControl(t, tt, "连接后全屏")
+	if d.cfg.Computers[a].Display.Mode != "" {
+		t.Fatal("changing fullscreen pinned the resolution")
+	}
+	pressControl(t, tt, "分辨率")
+	pressControl(t, tt, windowMode)
+	pressControl(t, tt, "返回")
+	root := newDesk(path, savedConfig(t, path))
+	g := newWindowSet(root)
+	one, _ := g.reserve(connectionRequest{host: a})
+	two, _ := g.reserve(connectionRequest{host: b})
+	if one.full.Peek() || one.resolution.Peek() != windowMode || !two.full.Peek() || two.resolution.Peek() != originalMode {
+		t.Fatal("device display settings leaked or were not retained")
+	}
+	one.full.Set(true)
+	one.resolution.Set(originalMode)
+	one.save()
+	if mode, full := root.displayFor(a); mode != windowMode || full {
+		t.Fatal("session changed saved device options")
+	}
+	d.pick(a)
+	tt.Frame()
+	pressControl(t, tt, "恢复默认设置")
+	d.resolution.Set("2560 × 1440")
+	if mode, full := d.displayFor(a); mode != d.resolution.Peek() || !full {
+		t.Fatal("reset failed to resume inheritance")
+	}
+}
+
 func TestRetiredPreferences(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.json")
 	raw := []byte(`{"ManualCursorSize":true,"CursorPercent":175,"HighPerformance":false,"MCPEnabled":true,"FullScreen":false,"DisplayMode":"window","Servers":["mini"],"Computers":{"mini":{"Name":"Mac mini","Username":"alex","SavedAccount":"alex"}}}`)
@@ -113,7 +179,7 @@ func TestCompact(t *testing.T) {
 	defer tt.Close()
 	d.notice.Set("请输入 Mac 的账户名称和登录密码。")
 	snap(t, tt, "compact")
-	for _, name := range []string{"连接 Mac", "编辑设备", "高性能模式", "使用帮助"} {
+	for _, name := range []string{"连接 Mac", "编辑设备", "连接后全屏", "使用帮助"} {
 		r, ok := tt.Find(name)
 		if !ok || r.Y < 0 || r.Y+r.H > 614 || r.X+r.W > 810 {
 			t.Fatalf("clipped %s %v", name, r)

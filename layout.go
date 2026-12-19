@@ -149,7 +149,7 @@ func (d *desk) editor() {
 				h := d.current.Peek()
 				ui.Show(func() bool {
 					d.revision.Get()
-					return d.cfg.Computers[h].SavedAccount != "" && strings.TrimSpace(d.draftHost.Get()) != h
+					return d.cfg.Computers[h].SavedAccount != "" && endpoint(strings.TrimSpace(d.draftHost.Get())) != endpoint(h)
 				}, func() {
 					row(6).Children(func() {
 						glyph("info", 14, mist)

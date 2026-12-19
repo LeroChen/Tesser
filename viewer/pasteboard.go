@@ -13,7 +13,6 @@ import (
 // text. Transmission completes at the socket, before the Mac applies the change.
 // Keep the paste keystroke in order on the writer without blocking the UI.
 func (s *Session) PreparePaste(value, markup string, png []byte) {
-	s.clip = value
 	s.send(input{settle: 65 * time.Millisecond, f: func(c *rfb.Client) error {
 		if markup != "" {
 			return c.ClipboardHTML(value, markup)
@@ -31,25 +30,14 @@ func (s *Session) PullPasteboard(id uint32) {
 
 func (s *Session) Pasteboard(id uint32, item apple.Selection) {
 	s.post(func() {
-		s.clip = item.Text
 		if s.OnPasteboard != nil {
 			s.OnPasteboard(id, item)
 		}
 	})
 }
 
-func (s *Session) ClipboardPNG(data []byte) {
-	s.post(func() {
-		s.clip = ""
-		if s.OnClipboardPNG != nil {
-			s.OnClipboardPNG(data)
-		}
-	})
-}
-
 func (s *Session) Clipboard(text string) {
 	s.post(func() {
-		s.clip = text
 		if publish := s.OnClipboard; publish != nil {
 			publish(text)
 		}
@@ -58,7 +46,6 @@ func (s *Session) Clipboard(text string) {
 
 func (s *Session) ClipboardAnnounced(available bool) {
 	s.post(func() {
-		s.clip = ""
 		if s.OnClipboardAnnounced != nil {
 			s.OnClipboardAnnounced(available)
 		}

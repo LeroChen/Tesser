@@ -109,7 +109,7 @@ func serve(conn net.Conn, mouse chan<- []byte, events chan<- []byte, wait ...<-c
 					events <- append(b, p...)
 				}
 			}
-		case 4:
+		case 4, 11: // key event or tagged pasteboard request
 			if p := get(7); p != nil && events != nil {
 				events <- append(b, p...)
 			}

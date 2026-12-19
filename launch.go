@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -21,17 +22,22 @@ import (
 
 // Links identify only an existing library entry. Never accept an arbitrary
 // endpoint, account, password or display override on the command line.
-func deviceID(host string) string {
+func legacyDeviceID(host string) string {
 	digest := sha256.Sum256([]byte("Tesser/connection/v1\x00" + host))
 	return hex.EncodeToString(digest[:16])
 }
-func connectArgs(host string) []string { return []string{"--connect", deviceID(host)} }
+func newDeviceID() string {
+	var id [16]byte
+	rand.Read(id[:])
+	return hex.EncodeToString(id[:])
+}
+
 func (d *desk) resolveLaunch(args []string) string {
 	if len(args) != 2 || args[0] != "--connect" || len(args[1]) != 32 {
 		return ""
 	}
 	for _, h := range d.cfg.Servers {
-		if deviceID(h) == args[1] {
+		if d.cfg.Computers[h].ID == args[1] {
 			return h
 		}
 	}
@@ -84,7 +90,7 @@ func (d *desk) linkName(h string) string {
 	for _, other := range d.cfg.Servers {
 		label := shortcutName(d.name(other))
 		if strings.EqualFold(label, name) {
-			ids = append(ids, deviceID(other))
+			ids = append(ids, d.cfg.Computers[other].ID)
 		}
 		used[strings.ToLower(label)] = true
 	}
@@ -92,7 +98,7 @@ func (d *desk) linkName(h string) string {
 		return name
 	}
 	slices.Sort(ids)
-	rank := slices.Index(ids, deviceID(h))
+	rank := slices.Index(ids, d.cfg.Computers[h].ID)
 	for i := 1; ; i++ {
 		candidate := strings.TrimSuffix(name, ".lnk") + " (" + strconv.Itoa(i) + ").lnk"
 		if used[strings.ToLower(candidate)] {
@@ -110,6 +116,7 @@ func (d *desk) addShortcut(ctx *ui.Context, h string, loc win32.ShortcutLocation
 		return
 	}
 	name := d.linkName(h)
+	id := d.cfg.Computers[h].ID
 	kind := deviceKind(d.cfg.Computers[h].Name, d.name(h), h)
 	post := d.win.Update
 	exe, err := os.Executable()
@@ -123,7 +130,7 @@ func (d *desk) addShortcut(ctx *ui.Context, h string, loc win32.ShortcutLocation
 			post(func() { problem(ctx, "无法保存设备图标，请检查本地存储空间。") })
 			return
 		}
-		path, err := win32.CreateShortcut(loc, name, exe, deviceID(h), icon)
+		path, err := win32.CreateShortcut(loc, name, exe, id, icon)
 		post(func() {
 			reveal := func() { mygo.Shell.ShowItemInFolder(path) }
 			switch {
@@ -158,7 +165,7 @@ func (d *desk) taskList() []mygo.JumpListTask {
 		if !d.savedFor(h, d.cfg.Computers[h].Username) {
 			continue
 		}
-		tasks = append(tasks, mygo.JumpListTask{Title: "连接 " + d.name(h), Args: connectArgs(h)})
+		tasks = append(tasks, mygo.JumpListTask{Title: "连接 " + d.name(h), Args: []string{"--connect", d.cfg.Computers[h].ID}})
 		if len(tasks) == 5 {
 			break
 		}

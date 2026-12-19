@@ -104,17 +104,12 @@ func (d *desk) overlays() {
 				toolItem(key, title, accent, d.toggleFull, "F11").Tooltip("切换全屏  (F11 或 Ctrl + Alt + Enter)")
 			})
 			toolItem("monitor", "显示", ink, nil).Menu(d.displayMenu).Tooltip("分辨率和性能信息")
-			ui.Dynamic(func() {
-				label, color := "剪贴板 · 关", ink
-				if d.clipSync.Get() {
-					label, color = "剪贴板 · 开", accent
+			toolItem("clipboard", "剪贴板", ink, nil).Menu(d.clipboardMenu).Tooltip(func() string {
+				binding := d.owner().clipboardShortcut.Get()
+				if binding.mods == 0 {
+					return "跨设备复制与粘贴"
 				}
-				toolItem("clipboard", label, color, func() {
-					d.cancelFiles()
-					d.clip = clipboardLink{}
-					d.clipSync.Set(!d.clipSync.Peek())
-					d.save()
-				}).Tooltip("同步剪贴板  ·  Ctrl 或 Win + C / X / V")
+				return "跨设备复制与粘贴  (" + binding.title() + " + C / V)"
 			})
 			ui.Box().Style(s.Width(1), s.Height(20), s.Background(down), s.Margin(0, 4))
 			ui.Show(func() bool { return size.Get().Width >= 410 }, func() {
@@ -137,7 +132,9 @@ func (d *desk) overlays() {
 			toolItem("power", "断开", red, d.disconnect).Tooltip("断开与 Mac 的连接")
 		})
 	})
-	ui.Show(func() bool { return d.showStats.Get() && d.mode.Get() != "" }, func() {
+	ui.Show(func() bool {
+		return d.showStats.Get() && d.mode.Get() != "" && (size.Get().Height >= compactOverlayHeight || !d.toolbar.Get())
+	}, func() {
 		ui.Text(d.mode).PassThrough(true).Style(s.Attach(s.AnchorTop, s.AnchorTop), s.Top(16), ui.Animate(&ui.Transition{Pose: true, Animation: slideIn}), s.Y(func() float32 {
 			if d.toolbar.Get() {
 				return 58
@@ -163,4 +160,22 @@ func toolItem(icon, title string, c s.Color, action func(), shortcut ...string) 
 		})
 	})
 	return button
+}
+
+func (d *desk) clipboardMenu(m *ui.Menu) {
+	copyItem := m.Item("复制到 Windows").OnClick(d.copyToWindows)
+	pasteItem := m.Item("从 Windows 粘贴").OnClick(d.pasteFromWindows)
+	if mods := d.owner().clipboardShortcut.Peek().mods; mods != 0 {
+		copyItem.Shortcut(mods, ui.KeyC)
+		pasteItem.Shortcut(mods, ui.KeyV)
+	}
+	m.Separator()
+	m.Item("自动同步文本和图片").Checked(d.autoSync.Peek()).OnClick(func() {
+		d.autoSync.Set(!d.autoSync.Peek())
+		if !d.clip.explicit {
+			d.resetCopy()
+		}
+		d.baselineClipboard()
+		d.save()
+	})
 }

@@ -35,8 +35,8 @@ func TestSettingsPanel(t *testing.T) {
 	pressControl(t, tt, "快速")
 	pressControl(t, tt, "显示性能信息")
 	pressControl(t, tt, "连接后全屏")
-	clip := d.clipSync.Peek()
-	pressControl(t, tt, "剪贴板同步")
+	clip := d.autoSync.Peek()
+	pressControl(t, tt, "自动同步文本和图片")
 	tt.Resize(740, 612)
 	tt.SetDark(true)
 	pressControl(t, tt, "切换导航栏")
@@ -51,12 +51,12 @@ func TestSettingsPanel(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyRight)
 	tt.Frame()
-	if r, ok := tt.Find("剪贴板同步"); !ok || r.Y+r.H > 612 || r.X+r.W > 740 {
+	if r, ok := tt.Find("自动同步文本和图片"); !ok || r.Y+r.H > 612 || r.X+r.W > 740 {
 		t.Fatal(r)
 	}
 	saved := newDesk(path, savedConfig(t, path))
-	if !saved.showStats.Peek() || saved.full.Peek() || saved.wheelSpeed.Peek() != "快速" || saved.clipSync.Peek() == clip || saved.resolution.Peek() != windowMode {
-		t.Fatal(saved.showStats.Peek(), saved.full.Peek(), saved.wheelSpeed.Peek(), saved.clipSync.Peek(), saved.resolution.Peek())
+	if !saved.showStats.Peek() || saved.full.Peek() || saved.wheelSpeed.Peek() != "快速" || saved.autoSync.Peek() == clip || saved.resolution.Peek() != windowMode {
+		t.Fatal(saved.showStats.Peek(), saved.full.Peek(), saved.wheelSpeed.Peek(), saved.autoSync.Peek(), saved.resolution.Peek())
 	}
 	tt.Key(0, ui.KeyEscape)
 	if d.page.Peek() != "library" || len(tt.Untracked()) != 0 {
@@ -184,7 +184,17 @@ func TestHelpTopics(t *testing.T) {
 	}
 	pressControl(t, tt, "复制粘贴")
 	snap(t, tt, "help-copy")
-	if !tt.HasText("只能粘贴文件名？") || len(tt.Untracked()) > 0 {
+	d.clipboardShortcut.Set(loadClipboardShortcut("Ctrl+Shift"))
+	tt.Frame()
+	if !tt.HasText("在 Mac 选中内容，按 Ctrl + Shift + C。看到成功提示后，在 Windows 按 Ctrl + V。复制文件时请保持 Finder 选中项不变。") {
+		t.Fatal("help out of sync", tt.Texts())
+	}
+	d.clipboardShortcut.Set(loadClipboardShortcut("Menu"))
+	tt.Frame()
+	if !tt.HasText("在 Mac 选中内容，选择「剪贴板 → 复制到 Windows」。看到成功提示后，在 Windows 按 Ctrl + V。复制文件时请保持 Finder 选中项不变。") {
+		t.Fatal("menu-only help", tt.Texts())
+	}
+	if !tt.HasText("自动同步文本和图片") || !tt.HasText("在 Mac 窗口用 Win + C 复制、Win + V 粘贴。在 Windows 用 Ctrl + C 和 Ctrl + V。") || len(tt.Untracked()) > 0 {
 		t.Fatal(tt.Texts(), tt.Untracked())
 	}
 }
