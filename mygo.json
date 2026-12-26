@@ -2,7 +2,7 @@
   "name": "Tesser",
   "identifier": "local.tesser.mac",
   "publisher": "Tesser",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "icon": "tesser.png",
   "out": "build",
   "i18n": { "source": "zh-Hans", "dir": "locales" },

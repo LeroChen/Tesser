@@ -5,7 +5,7 @@
 <p align="center"><strong>One Windows desktop. A window for each Mac.</strong></p>
 <p align="center">
   <a href="https://github.com/LeroChen/Tesser/actions/workflows/windows.yml"><img alt="Windows build and tests" src="https://github.com/LeroChen/Tesser/actions/workflows/windows.yml/badge.svg?branch=main"></a>
-  <a href="CHANGELOG.md"><img alt="Version" src="https://img.shields.io/badge/version-0.0.2-2563eb"></a>
+  <a href="CHANGELOG.md"><img alt="Version" src="https://img.shields.io/badge/version-0.0.3-2563eb"></a>
   <a href="go.mod"><img alt="Go 1.27" src="https://img.shields.io/badge/Go-1.27-087990?logo=go&amp;logoColor=white"></a>
   <a href="LICENSE"><img alt="GPL license" src="https://img.shields.io/badge/license-GPL-6255ae"></a>
 </p>

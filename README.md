@@ -5,7 +5,7 @@
 <p align="center"><strong>在 Windows 上，用独立窗口控制每一台 Mac。</strong></p>
 <p align="center">
   <a href="https://github.com/LeroChen/Tesser/actions/workflows/windows.yml"><img alt="Windows 构建与测试" src="https://github.com/LeroChen/Tesser/actions/workflows/windows.yml/badge.svg?branch=main"></a>
-  <a href="CHANGELOG.md"><img alt="版本" src="https://img.shields.io/badge/version-0.0.2-2563eb"></a>
+  <a href="CHANGELOG.md"><img alt="版本" src="https://img.shields.io/badge/version-0.0.3-2563eb"></a>
   <a href="go.mod"><img alt="Go 1.27" src="https://img.shields.io/badge/Go-1.27-087990?logo=go&amp;logoColor=white"></a>
   <a href="LICENSE"><img alt="许可证 GPL" src="https://img.shields.io/badge/license-GPL-6255ae"></a>
 </p>
