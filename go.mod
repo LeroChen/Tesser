@@ -7,7 +7,7 @@ require (
 	github.com/egoist/mygo v1.0.0-beta.16
 	github.com/klauspost/compress v1.18.6
 	golang.org/x/image v0.47.0
-	golang.org/x/sys v0.50.0
+	golang.org/x/sys v0.51.0
 	golang.org/x/text v0.43.0
 )
 
